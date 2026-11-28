@@ -25,6 +25,8 @@ pub(all) struct Attempt {
 
 type Check
 
+type ImportCursorStatus
+
 pub(all) struct Registered {
   platform : String
   agent_id : String

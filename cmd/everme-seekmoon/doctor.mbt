@@ -1,7 +1,7 @@
-// `everme-seekmoon doctor` — the honest self-check. Two of its checks are local
-// (credential present, account reachable); `--probe-platform` adds the two
-// that answer the question this CLI cannot answer from source code: does this
-// EverMe backend accept the platform label we want to register under?
+// `everme-seekmoon doctor` — the honest self-check. Local checks inspect the
+// credential store and the import cursor; network checks verify the account and
+// stored agent identity, and `--probe-platform` asks the backend whether it
+// accepts the platform label we want to register under.
 //
 // The probe is deliberately shaped like `auth register` (list first, register
 // only when this machine has no agent yet) so running it twice does not pile up
@@ -161,6 +161,81 @@ fn effective_prefix(creds : @creds.Credentials) -> String {
 }
 
 ///|
+/// Local import cursor summary for `doctor` and its `--format json` output.
+struct ImportCursorStatus {
+  store : String
+  state_file : String
+  pending_sessions : Int32
+  pending_steps : Int32
+}
+
+///|
+/// Compare the local session store against `import-state.json` without talking
+/// to the backend. Lag is informational, so pending turns never mark `doctor`
+/// failed. A turn that is still being written is reported as such instead of
+/// being counted as work waiting to be done.
+async fn import_cursor_check(
+  store : String,
+  state_file : String,
+  base : String,
+) -> (Check, ImportCursorStatus) {
+  let exists = @fs.exists(store) catch { _ => false }
+  if !exists {
+    return (
+      Check::skipped("import", "no session store at \{store}"),
+      { store, state_file, pending_sessions: 0, pending_steps: 0, },
+    )
+  }
+  let report : @importer.ImportReport = @importer.run(
+    {
+      store,
+      state_file,
+      since_days: 0,
+      limit: 0,
+      batch_size: 100,
+      dry_run: true,
+      idle_seconds: 0,
+    },
+    @api.Client::new(base~),
+  ) catch {
+    error =>
+      return (
+        Check::skipped("import", "cannot inspect \{store}: \{error}"),
+        { store, state_file, pending_sessions: 0, pending_steps: 0, },
+      )
+  }
+  let status : ImportCursorStatus = {
+    store,
+    state_file,
+    pending_sessions: report.imported_sessions,
+    pending_steps: report.imported_steps,
+  }
+  let check = if report.imported_sessions > 0 {
+    let open = if report.active_sessions > 0 {
+      ", \{report.active_sessions} session(s) with a turn still being written"
+    } else {
+      ""
+    }
+    Check::ok(
+      "import",
+      0,
+      0,
+      "\{report.imported_sessions} session(s), \{report.imported_steps} step(s) pending in \{store}\{open}; run `everme-seekmoon import sessions`",
+    )
+  } else if report.active_sessions > 0 {
+    Check::ok(
+      "import",
+      0,
+      0,
+      "nothing to import yet in \{store} (\{report.active_sessions} session(s) with a turn still being written)",
+    )
+  } else {
+    Check::ok("import", 0, 0, "up to date (\{store})")
+  }
+  (check, status)
+}
+
+///|
 /// `everme-seekmoon doctor [--probe-platform] [--no-register]`.
 async fn doctor_command(m : @argparse.Matches) -> Int32 {
   let paths = @config.Paths::resolve()
@@ -298,7 +373,15 @@ async fn doctor_command(m : @argparse.Matches) -> Int32 {
     )
   }
 
-  // 4./5. The platform probe: list, then register only when nothing exists.
+  // 4. Are there local SeekMoon sessions behind the import cursor?
+  let (import_check, import_status) = import_cursor_check(
+    default_store(),
+    paths.data_dir + "/import-state.json",
+    base,
+  )
+  checks.push(import_check)
+
+  // 5./6. The platform probe: list, then register only when nothing exists.
   let mut verdict : String = "not probed"
   if probe && !creds.has_api_key() {
     checks.push(Check::skipped("agents/list", "needs a stored credential"))
@@ -406,6 +489,12 @@ async fn doctor_command(m : @argparse.Matches) -> Int32 {
     "fingerprint": Json(fingerprint),
     "probed": Json(probe),
     "verdict": Json(verdict),
+    "import": {
+      "store": Json(import_status.store),
+      "stateFile": Json(import_status.state_file),
+      "pendingSessions": Json(import_status.pending_sessions),
+      "pendingSteps": Json(import_status.pending_steps),
+    },
     "checks": Json(checks.map(check => check.json())),
   }
   emit(machine, text.to_string(), data)
