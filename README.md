@@ -1,131 +1,114 @@
-# EverMe-for-SeekMoon
+# EverOS-for-SeekMoon
 
-`everme-seekmoon` — a MoonBit CLI that connects [SeekMoon](https://github.com/moonbitlang/openseek) to
-[EverMe](https://github.com/EverMind-AI/EverMe) memory: one pool shared across the
-user's devices and agents.
+`everos-seekmoon` — a pure MoonBit CLI and MCP server that connects
+[SeekMoon](https://github.com/moonbitlang/openseek) to
+[EverOS](https://docs.evermind.ai/cloud/mcp) (**EverOS Memory API v2** —
+supporting both **EverOS Cloud** and **self-hosted open-source EverOS**).
 
-It is two things in one binary:
+It is two things in one zero-dependency wasm/native binary:
 
-- **an MCP server** (`everme-seekmoon mcp serve`) speaking the EverMe memory contract over
-  stdio — tools `mem_context`, `mem_search`, `mem_save_fact`, `mem_save_turn` and
-  resources `mem://profile`, `mem://search?q=…` — which SeekMoon launches;
-- **a CLI** that logs in, binds this machine as an agent, and imports existing
-  conversation history.
+- **an MCP server** (`everos-seekmoon mcp serve`) over stdio implementing all
+  eight official [`everos-mcp`](https://github.com/EverMind-AI/EverOS-MCP) tools
+  (`search_memory`, `add_memory`, `get_profile`, `list_memories`,
+  `delete_session`, `delete_memories`, `record_trajectory`,
+  `recall_agent_experience`) plus resources (`mem://profile`,
+  `mem://search?q=…&top_k=…`), with:
+  - 11-pattern two-pass **pre-write credential guard** (no bypass flag),
+  - **random-nonce stored-data fence** on all read results,
+  - serialized `add(async_mode=false) -> flush` with residue retry and
+    **background write failure receipts**;
+- **a CLI** that manages local `0600` credentials/defaults (`auth set-key`),
+  checks connectivity and import lag (`doctor`), and incrementally imports
+  SeekMoon `.openseek/sessions` logs (`import sessions`).
 
-It is not a reimplementation of upstream `evercli`: only the parts SeekMoon needs,
-written in MoonBit so the server has no Node dependency. The two can coexist — they
-share an account and its memory, and `everme-seekmoon auth adopt-evercli` reuses an existing
-evercli login.
+## Quick start
 
-## Install
-
-The server is a MoonBit package: the skill's `mcp.json` launches
-`moonx chaijie2018/EverMe-for-SeekMoon/cmd/everme-seekmoon@0.1.1 mcp serve`.
-`moonx` comes with the toolchain and resolves that pinned version from the
-registry, so no absolute path is recorded and a rebuild or a moved checkout cannot
-break the host. Nothing on this side installs files: the skill directory ships
-the config, and a skills library is where it lives.
+**Prerequisites:** [MoonBit toolchain](https://www.moonbitlang.com/download/) (`moon` / `moonx`).
 
 ```bash
-# 1. log in — this also binds this machine as an agent
-moon run --release cmd/everme-seekmoon -- auth login     # or: auth adopt-evercli
+# Option A: EverOS Cloud (get a key at https://everos.evermind.ai/api-keys)
+moon run cmd/everos-seekmoon -- auth set-key --api-key sk-...
 
-# 2. put the skill where SeekMoon reads skills (see "Publish" for how to build it)
-#    e.g. ~/.openseek/skills/everme-seekmoon/ with SKILL.md and mcp.json
+# Option B: Self-hosted open-source EverOS (no API key required)
+moon run cmd/everos-seekmoon -- auth set-key --base-url http://127.0.0.1:8000
 
-# 3. (optional) bring earlier conversations in — preview with --dry-run first
-moon run --release cmd/everme-seekmoon -- import sessions --dry-run
-moon run --release cmd/everme-seekmoon -- import sessions
+# Optional: import existing SeekMoon sessions (preview first)
+moon run cmd/everos-seekmoon -- import sessions --dry-run
+moon run cmd/everos-seekmoon -- import sessions
 
-# 4. check
-moon run --release cmd/everme-seekmoon -- doctor
-moon run --release cmd/everme-seekmoon -- mcp test
+# Verify config, API v2 connectivity, and MCP handshake
+moon run cmd/everos-seekmoon -- doctor
+moon run cmd/everos-seekmoon -- mcp test
 ```
 
-`auth login` stores the account key, registers this machine's agent when the
-credential has none, and prints the agent id it holds. Logging in to a different
-account drops the agent this CLI had instead of carrying its token over. `auth
-register` does the binding on demand, and asks the account whether the agent it
-holds is still listed — a token retired from another machine or by `evercli` is
-replaced rather than reused. It is also the repair path for a dropped token or a
-platform label the backend refused, and is idempotent.
+### Install into SeekMoon
 
-The skill text itself lives in `docs/SKILL.template.md`, where it can be edited and
-previewed as a document. `moon run tools/gen-skill` renders it into `docs/SKILL.md`,
-and `moon test` fails when the two fall out of step, so the markdown really is the
-source.
+Generate a ready-to-use SeekMoon skill bundle (`SKILL.md` + `mcp.json` + `README.md`) directly into your SeekMoon skills folder:
+
+```bash
+moon run tools/gen-skill -- --out ~/.openseek/skills/everos-seekmoon
+```
+
+### Runnable minimal example
+
+Try the offline quickstart without an API key (previews importing [examples/sessions](examples/sessions/demo-session-1/openseek_session-demo-session-1.jsonl) and checks the MCP `initialize` + `tools/list` handshake):
+
+```bash
+bash examples/quickstart.sh
+```
+
+Environment variables (`EVEROS_API_KEY`, `EVEROS_BASE_URL` / `EVER_OS_BASE_URL`,
+`EVEROS_USER_ID`, `EVEROS_APP_ID`, `EVEROS_PROJECT_ID`, `EVEROS_SESSION_ID`,
+`EVEROS_ASSISTANT_SENDER_ID`, `EVEROS_DEBUG`) always take precedence over
+`~/.local/share/everos-seekmoon/credentials.json`.
 
 ## Build targets
 
-`moon.mod` sets `preferred_target = "wasm"`: the default `build`, `test` and `run`
-are the wasm ones, and that is the artifact `moonx` executes for a host. Native
-stays available (`+native +wasm` in every package) when a faster local loop helps:
+`moon.mod` sets `preferred_target = "wasm"` so hosts run it directly via `moonx`
+with zero Python/Node runtime dependencies. Native builds stay supported
+(`+native +wasm` in every package):
 
 ```bash
-moon build cmd/everme-seekmoon                    # wasm — what moonx runs
-moon run cmd/everme-seekmoon -- doctor            # wasm, under moonrun
-moon build --target native cmd/everme-seekmoon    # optional: native
+moon build cmd/everos-seekmoon                  # wasm (default for moonx)
+moon run cmd/everos-seekmoon -- doctor          # wasm under moonrun
+moon build --target native cmd/everos-seekmoon  # optional native binary
 ```
 
-Verified on wasm: `doctor` reached the gateway over HTTPS (`HTTP 200` for account
-and agent), and `mcp test` completed a real `mem_context`.
+## Skill generation & publishing
 
-## Publish
+`docs/SKILL.template.md` is the source of truth for the SeekMoon skill:
 
-`moon run tools/gen-skill -- --out <dir>` writes the directory the MoonBit skills
-marketplace accepts: the rendered `SKILL.md`, the `moonx`-based `mcp.json`, and a
-`README.md`. Zip it and publish — see [docs/publish.md](docs/publish.md) for the
-three steps and the archive rules.
+```bash
+moon run tools/gen-skill                        # refresh docs/SKILL.md
+moon run tools/gen-skill -- --check             # verify docs/SKILL.md is current
+moon run tools/gen-skill -- --out <dir>         # build SKILL.md + mcp.json + README.md
+```
 
-Reopen the workspace in SeekMoon afterwards and ask "what do you remember about me?".
+See [docs/publish.md](docs/publish.md) for the release steps.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `auth login` / `status` / `logout` | Device-flow login; `--no-wait` and `--device-code` split it across processes |
-| `auth adopt-evercli` | Reuse an evercli login on this machine (account key only, never its agent token) |
-| `auth register` | Bind this machine as an agent of the account; idempotent, and what `auth login` does on the way out |
-| `auth disconnect-agent --agent-id ID` | Retire an agent; drops the stored token when it is ours |
-| `doctor [--probe-platform]` | Credential, account, agent identity, local import cursor status, and (with the flag) the platform label |
-| `mcp serve` / `mcp test` | The stdio server / a self-check with one real `mem_context` |
-| `import sessions` | Incremental import from the workspace `.openseek/sessions` (falling back to `~/.openseek/sessions`); supports `--dry-run`, `--since-days`, `--limit`, `--batch`, `--store`, `--idle-seconds` |
+| `auth set-key` | Save API key and/or `--base-url`, `--user-id`, `--app-id`, `--project-id` to `0600` `credentials.json` (verifies API v2 unless `--no-verify`) |
+| `auth status` / `logout` | Show effective config (masked key + source) / delete local `credentials.json` |
+| `doctor` | Check config, live EverOS API v2 reachability (`POST /api/v2/memory/get`), and local session import cursor lag |
+| `mcp serve` / `mcp test` | Run the 8-tool stdio MCP server / self-check handshake + live `get_profile` |
+| `import sessions` | Incrementally import `.openseek/sessions` into EverOS API v2 (`--dry-run`, `--since-days`, `--limit`, `--batch`, `--store`, `--idle-seconds`) |
 
-`--format json` switches stdout to `{"ok":…}` / `{"ok":false,"error":{…}}` envelopes
-with the same `error.type` taxonomy and exit codes as upstream.
+`--format json` switches stdout to `{"ok":true,"data":…}` / `{"ok":false,"error":{…}}` envelopes.
 
 ## What it writes
 
 | Path | Contents |
 |---|---|
-| `~/.local/share/everme-seekmoon/credentials.json` | `0600`: the `emk_` account key and this CLI's own `evt_` agent token |
-| `~/.local/share/everme-seekmoon/credentials.json.lock` | Empty; serialises registration so two logins cannot mint two agents |
-| `~/.config/everme-seekmoon/account.json` | Cached account snapshot (no secrets) |
-| `~/.local/share/everme-seekmoon/import-state.json` | Per-session import cursor |
+| `~/.local/share/everos-seekmoon/credentials.json` | `0600`: optional local `apiKey`, `baseUrl`, `userId`, `appId`, `projectId` |
+| `~/.local/share/everos-seekmoon/import-state.json` | Per-session incremental import cursor |
 
-Nothing here writes a skills library: `~/.openseek/skills/everme-seekmoon/`
-(`SKILL.md` + `mcp.json`) is the skill itself, either generated by
-`tools/gen-skill -- --out` and unpacked, or downloaded from the marketplace.
+`mcp.json` never contains secrets or machine-specific paths.
 
-Tokens never reach `mcp.json`, logs, or error messages: the server reads its own
-credential store, and every outward string is redacted (`emk_…` / `evt_…` keep
-eight characters).
-
-## Notes
-
-- The managed backend validates `platform` against its own list; `seekmoon` is not in
-  it, so this CLI registers as `evercli` (override with `--platform`).
-- Memory writes are at-least-once: an import interrupted mid-batch can repeat that
-  batch. The per-batch cursor keeps everything else from being re-sent. Run
-  `import sessions` from a terminal when first adopting EverMe or when older chats
-  are missing from recall.
-- An import never takes a turn that is still being written. The cursor stops at the
-  last `terminal` of the log, so a chat whose `.jsonl` is being appended right now
-  can be imported mid-conversation: its open turn is left out (and reported) and
-  the next run picks it up whole. `--idle-seconds N` takes it once the log has been
-  quiet for N seconds, for sessions nobody is coming back to.
-- Summaries written by context compaction are not sent: the events they cover are.
-  Compaction keeps the whole history in one summary, and a memory engine wants the
-  detail, so the summary and the events it replaces never travel together.
+## License & Acknowledgments
 
 Licensed under [Apache-2.0](LICENSE).
+
+The 8-tool MCP schema, pre-write credential guard, stored-data fence, and MCP `instructions` protocol are aligned with [`EverMind-AI/EverOS-MCP`](https://github.com/EverMind-AI/EverOS-MCP) (MIT License).

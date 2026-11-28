@@ -74,7 +74,7 @@ async fn run() -> Int32 {
       message: "--check and --out cannot be used together",
       hint: "run --check alone to verify docs/SKILL.md, or --out <dir> to write a skill directory",
       http_status: 0,
-      code: 0,
+      code: "",
       request_id: "",
     })
   }
@@ -121,7 +121,7 @@ async fn run() -> Int32 {
         message: "rendered skill violates marketplace rules: \{problems.join("; ")}",
         hint: "fix \{TemplateSource}",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
     }
@@ -131,7 +131,7 @@ async fn run() -> Int32 {
         message: "\{RenderedDoc} is stale",
         hint: "run `moon run tools/gen-skill` after editing \{TemplateSource}",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
     }
