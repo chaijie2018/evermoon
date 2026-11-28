@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/*]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Check & Format
+        run: |
+          moon check
+          moon fmt --check
+
+      - name: Build (wasm & native)
+        run: |
+          moon build cmd/everos-seekmoon
+          moon build --target native cmd/everos-seekmoon
+
+      - name: Test (wasm & native)
+        run: |
+          moon test --target wasm
+          moon test --target native
+
+      - name: Verify generated skill docs
+        run: moon run tools/gen-skill -- --check
+
+      - name: Run minimal example smoke check
+        run: bash examples/quickstart.sh
