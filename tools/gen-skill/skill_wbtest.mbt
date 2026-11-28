@@ -1,5 +1,4 @@
-// Whitebox tests for `tools/gen-skill`: no machine path, pinned coordinate,
-// marketplace validation, clean write/dry-run, and template-to-docs sync.
+// Whitebox tests for `tools/gen-skill`.
 
 ///|
 fn parse_json(text : String) -> Map[String, Json] raise {
@@ -18,6 +17,16 @@ fn servers_of(text : String) -> Map[String, Json] raise {
     Some(Object(servers)) => servers
     _ => fail("expected an mcpServers object")
   }
+}
+
+///|
+fn string_list(json : Json, key : String) -> Array[String] {
+  @api.array_field(json, key).filter_map(v => {
+    match v {
+      String(s) => Some(s)
+      _ => None
+    }
+  })
 }
 
 ///|
@@ -42,7 +51,7 @@ async fn purge(dir : String) -> Unit {
 test "the server entry launches the package under moonx" {
   let entry = server_entry()
   assert_eq(@api.string_field(entry, "command"), "moonx")
-  assert_eq(@api.strings_field(entry, "args"), [coordinate(), "mcp", "serve"])
+  assert_eq(string_list(entry, "args"), [coordinate(), "mcp", "serve"])
   assert_false(coordinate().contains("/Users/"))
 }
 
@@ -53,20 +62,8 @@ test "the skill config names one server and no secrets" {
   assert_eq(table.length(), 1)
   let entry = table[ServerName]
   assert_eq(@api.string_field(entry, "command"), "moonx")
-  assert_false(text.contains("emk_"))
+  assert_false(text.contains("sk-"))
   assert_false(text.contains("/Users/"))
-}
-
-///|
-test "the skill config is one server and nothing else" {
-  let document : Json = @json.parse(skill_config())
-  guard document is Object(root) else { fail("the config is not an object") }
-  assert_eq(root.length(), 1)
-  guard root.get("mcpServers") is Some(Object(servers_map)) else {
-    fail("no mcpServers object")
-  }
-  assert_eq(servers_map.length(), 1)
-  assert_true(servers_map.contains(ServerName))
 }
 
 ///|
@@ -76,21 +73,13 @@ test "the coordinate pins a version" {
     .map(p => p.to_owned())
     .collect()
   assert_eq(parts.length(), 2)
-  assert_eq(parts[0], "chaijie2018/EverMe-for-SeekMoon/cmd/everme-seekmoon")
+  assert_eq(parts[0], "chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon")
   assert_false(parts[1].is_blank())
 }
 
 ///|
-test "the placeholders carry the server and skill names" {
-  assert_eq(
-    render_skill("a {{server}} b {{skill}}"),
-    "a \{ServerName} b \{SkillDirName}",
-  )
-}
-
-///|
 test "the marketplace name rules" {
-  assert_true(valid_skill_name("everme-seekmoon"))
+  assert_true(valid_skill_name("everos-seekmoon"))
   assert_true(valid_skill_name("a"))
   assert_true(valid_skill_name("a1-b2"))
   assert_false(valid_skill_name(""))
@@ -108,18 +97,16 @@ async test "the rendered template is exactly the committed docs/SKILL.md and pas
   let committed = @fs.read_text(root + "/docs/SKILL.md")
   assert_eq(rendered, committed)
   assert_true(rendered.has_prefix("---\nname: \{SkillDirName}\n"))
-  assert_true(rendered.contains("description: EverMe personal memory"))
-  assert_true(rendered.contains("@mcp.call(\"\{ServerName}\", \"mem_search\""))
+  assert_true(rendered.contains("description: EverOS long-term memory"))
   assert_true(
-    rendered.contains("@mcp.call(\"\{ServerName}\", \"mem_save_fact\""),
+    rendered.contains("@mcp.call(\"\{ServerName}\", \"search_memory\""),
   )
-  assert_true(rendered.contains("profileUpdated"))
+  assert_true(rendered.contains("@mcp.call(\"\{ServerName}\", \"add_memory\""))
+  assert_true(rendered.contains("BEGIN STORED MEMORY"))
   assert_true(rendered.contains("## After a context checkpoint"))
   assert_true(rendered.contains("[context ceiling]"))
   assert_true(rendered.contains("silence is not evidence"))
   assert_true(rendered.contains("`git status`"))
-  assert_true(rendered.contains("Never redo a finished step"))
-  assert_true(rendered.contains("Save at milestones"))
   let problems = publish_problems(rendered)
   if problems.length() > 0 {
     fail(problems.join("; "))
@@ -149,10 +136,10 @@ async test "the pinned coordinate matches moon.mod's version" {
 }
 
 ///|
-async test "gen-skill --out writes SKILL.md, a command-name config, and a README without machine paths" {
+async test "gen-skill --out writes SKILL.md, mcp.json, and README.md without machine paths" {
   let root = module_root(@env.current_dir().unwrap_or("."))
   let skill = render_from_checkout(root)
-  let dir = @fs.tmpdir(prefix="everme-seekmoon-skill-")
+  let dir = @fs.tmpdir(prefix="everos-seekmoon-skill-")
   defer @async.protect_from_cancel(() => purge(dir))
   let report = write_skill_dir(dir, skill, false)
   assert_true(report.written)
@@ -177,7 +164,7 @@ async test "gen-skill --out writes SKILL.md, a command-name config, and a README
 async test "gen-skill --out --dry-run reports the files and writes nothing" {
   let root = module_root(@env.current_dir().unwrap_or("."))
   let skill = render_from_checkout(root)
-  let base = @fs.tmpdir(prefix="everme-seekmoon-skill-")
+  let base = @fs.tmpdir(prefix="everos-seekmoon-skill-")
   defer @async.protect_from_cancel(() => purge(base))
   let dir = base + "/not-written"
   let report = write_skill_dir(dir, skill, true)

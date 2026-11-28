@@ -4,9 +4,9 @@ import {
   "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
   "moonbitlang/x/sys",
-  "chaijie2018/EverMe-for-SeekMoon/api",
-  "chaijie2018/EverMe-for-SeekMoon/cli",
-  "chaijie2018/EverMe-for-SeekMoon/config",
+  "chaijie2018/EverOS-for-SeekMoon/api",
+  "chaijie2018/EverOS-for-SeekMoon/cli",
+  "chaijie2018/EverOS-for-SeekMoon/config",
 }
 
 supported_targets = "+native +wasm"

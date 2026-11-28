@@ -48,7 +48,7 @@ async fn module_root(cwd : String) -> String {
         message: "\{dir}/moon.mod is not \{ModuleName}",
         hint: "run this from the project checkout",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
     }
@@ -65,7 +65,7 @@ async fn module_root(cwd : String) -> String {
     message: "cannot find \{ModuleName}'s checkout above \{cwd}",
     hint: "run this inside the project checkout",
     http_status: 0,
-    code: 0,
+    code: "",
     request_id: "",
   })
 }
@@ -93,7 +93,7 @@ async fn write_text(path : String, text : String) -> Unit {
         message: "cannot write \{path}: \{error}",
         hint: "check permissions on that directory",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
   }
@@ -110,7 +110,7 @@ async fn render_from_checkout(root : String) -> String {
         message: "cannot read \{path}: \{error}",
         hint: "check that \{TemplateSource} exists in this checkout",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
   }
@@ -133,7 +133,7 @@ async fn write_skill_dir(
       message: "this skill cannot be published: \{problems.join("; ")}",
       hint: "fix \{TemplateSource}",
       http_status: 0,
-      code: 0,
+      code: "",
       request_id: "",
     })
   }
