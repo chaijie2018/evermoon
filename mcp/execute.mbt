@@ -1,125 +1,364 @@
-// Executing a decided action: the thin, IO-bound half of the server. Every
-// backend failure becomes a string so the caller can choose the protocol shape —
-// a tool error for a tool call, a JSON-RPC error for a resource read.
+// Execute one MCP `Action` against EverOS API v2 via `Conversation`.
+//
+// Security & reliability guarantees aligned with `EverOS-MCP`:
+//   - Pre-write credential guard (`@redact.find_secret_in`) on both write paths.
+//   - Random-nonce stored-data fence (`@render.fence`) on all read outputs.
+//   - Background failure receipts (`conv.reply`) appended OUTSIDE the fence.
+//   - Friendly errors for old self-hosted servers (404/405), SESSION_BUSY, and
+//     invalid delete ids.
 
 ///|
-/// A one-line description of a backend failure that is safe to show a model:
-/// the classification, the backend's own words, and the request id support needs.
-fn describe(failure : @api.Failure) -> String {
-  let request = if failure.request_id.is_empty() {
+fn describe_failure(failure : @api.Failure) -> String {
+  let req = if failure.request_id.is_empty() {
     ""
   } else {
-    " (requestId=\{failure.request_id})"
+    " (request_id=\{failure.request_id})"
   }
-  "\{failure.kind}: \{failure.message}\{request}"
+  "\{failure.kind}: \{failure.message}\{req}"
 }
 
 ///|
-/// The status object a save returns, as JSON text. `profileUpdated` is the only
-/// signal that a stated fact really reached the profile, so it is reported for
-/// both paths — the personal endpoint reports `extracted`, the trajectory one
-/// reports `personalExtracted` for its derived transcript.
-pub fn save_report(
-  result : Json,
-  request_id : String,
-  personal : Bool,
-) -> String {
-  let extracted = if personal {
-    @api.bool_field(result, "extracted")
-  } else {
-    @api.bool_field(result, "personalExtracted")
-  }
-  let report : Json = {
-    "saved": true,
-    "status": Json(@api.string_field(result, "status")),
-    "messageCount": Json(@api.int_field(result, "messageCount")),
-    "flushed": Json(@api.bool_field(result, "flushed")),
-    "extracted": Json(extracted),
-    "profileUpdated": Json(extracted),
-    "requestId": Json(request_id),
-  }
-  report.stringify()
+fn route_missing(failure : @api.Failure) -> Bool {
+  failure.code == "404" || failure.code == "405"
 }
 
 ///|
-/// `mem_search`, shared by the tool and the resource: both answer with the same
-/// markdown, and both need the same "nothing matched" note.
-async fn search_markdown(
-  client : @api.Client,
+fn too_old_message(route : String, tool_name : String) -> String {
+  "This EverOS server is too old to delete memories: it has no POST /api/v2/memory/\{route}. Upgrade it to EverOS \{@api.MinDeleteVersion} or later, then call \{tool_name} again. Nothing was deleted."
+}
+
+///|
+async fn search_fenced(
+  conv : Conversation,
   query : String,
   top_k : Int32,
+  include_profile : Bool,
 ) -> Result[String, String] {
-  let bundle = client.search(query~, top_k~) catch {
-    @api.ApiError(failure) => return Err(describe(failure))
+  let result = conv.client.search(query~, top_k~, include_profile~, agent=false) catch {
+    @api.ApiError(failure) => return Err(describe_failure(failure))
   }
-  let markdown = @render.search_markdown(bundle)
-  if markdown.is_empty() {
-    Ok(@render.empty_search_note(query))
+  let body = @render.render_search(result)
+  if body.is_empty() {
+    Ok(
+      "No relevant memories found. Note: memories saved in the last minute may not be indexed yet — list_memories shows them sooner.",
+    )
   } else {
-    Ok(markdown)
+    Ok(@render.fence(body))
   }
 }
 
 ///|
-/// Run one action against the backend.
+/// Run one MCP action. Pass `group=Some(g)` from `serve()` to enable background
+/// writes; `group=None` runs writes in the foreground (e.g. `mcp test`).
 pub async fn execute(
   action : Action,
-  client : @api.Client,
+  conv : Conversation,
+  group~ : @async.TaskGroup? = None,
 ) -> Result[Json, String] {
   match action {
-    Context(force_refresh~) => {
-      let bundle = client.context(force_refresh~) catch {
-        @api.ApiError(failure) => return Err(describe(failure))
+    SearchMemory(query~, top_k~, include_profile~) => {
+      if query.trim().is_empty() {
+        return Ok(
+          tool_text(conv.reply("Error: query must be non-empty keywords.")),
+        )
       }
-      let markdown = @render.profile_markdown(bundle)
-      let text = if markdown.is_empty() {
-        "_(no profile available — this EverMe account has no extracted memories yet)_"
-      } else {
-        markdown
-      }
-      Ok(tool_text(text))
-    }
-    Search(query~, top_k~) =>
-      match search_markdown(client, query, top_k) {
-        Ok(markdown) => Ok(tool_text(markdown))
+      match search_fenced(conv, query, top_k, include_profile) {
+        Ok(text) => Ok(tool_text(conv.reply(text)))
         Err(message) => Err(message)
       }
-    SaveFact(messages~, session_key~, flush~) => {
-      let (result, request_id) = client.save_personal(
-        conversation_id=session_key,
-        messages~,
-        flush~,
-      ) catch {
-        @api.ApiError(failure) => return Err(describe(failure))
-      }
-      Ok(tool_text(save_report(result, request_id, true)))
     }
-    SaveTurn(messages~, session_key~, flush~) => {
-      let (result, request_id) = client.save_agent_memory(
-        conversation_id=session_key,
-        messages~,
-        flush~,
-      ) catch {
-        @api.ApiError(failure) => return Err(describe(failure))
+    AddMemory(user_message~, assistant_message~, wait~) => {
+      if user_message.is_empty() && assistant_message.is_empty() {
+        return Ok(
+          tool_text(
+            conv.reply("Error: provide user_message and/or assistant_message."),
+          ),
+        )
       }
-      Ok(tool_text(save_report(result, request_id, false)))
+      match
+        @redact.find_secret_in(
+          Json::array([Json(user_message), Json(assistant_message)]),
+        ) {
+        Some(finding) =>
+          return Ok(tool_text(conv.reply(@redact.refusal(finding))))
+        None => ()
+      }
+      let messages = build_add_messages(
+        user_message,
+        assistant_message,
+        conv.client.settings,
+        @api.now_ms(),
+      )
+      match group {
+        Some(g) if !wait && !conv.saturated() => {
+          conv.spawn_store(g, messages, label="add_memory")
+          Ok(
+            tool_text(
+              conv.reply(
+                "Saved. Extraction is running in the background; searchable shortly.",
+              ),
+            ),
+          )
+        }
+        _ => {
+          let status = conv.store(messages) catch {
+            @api.ApiError(failure) => return Err(describe_failure(failure))
+          }
+          if status == "extracted" {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "Stored and extracted. Memories saved in the last minute may not be indexed yet; list_memories shows them sooner.",
+                ),
+              ),
+            )
+          } else {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "Stored, but extraction did not run (status '\{status}'). The memory is NOT searchable yet — do not tell the user it was remembered.",
+                ),
+              ),
+            )
+          }
+        }
+      }
     }
-    Profile => {
-      let bundle = client.context(force_refresh=false) catch {
-        @api.ApiError(failure) => return Err(describe(failure))
+    GetProfile => {
+      let res = conv.client.get(memory_type="profile", page_size=10) catch {
+        @api.ApiError(failure) => return Err(describe_failure(failure))
       }
-      let markdown = @render.profile_markdown(bundle)
-      let text = if markdown.is_empty() {
+      let body = @render.render_profiles(res.profiles)
+      let text = if body.is_empty() {
+        "No profile yet — it is synthesized after enough memories accumulate."
+      } else {
+        @render.fence(body)
+      }
+      Ok(tool_text(conv.reply(text)))
+    }
+    ListMemories(memory_type~, page~, page_size~) => {
+      let safe_page = if page < 1 { 1 } else { page }
+      let safe_size = if page_size < 1 {
+        1
+      } else if page_size > 100 {
+        100
+      } else {
+        page_size
+      }
+      let res = conv.client.get(
+        memory_type~,
+        page=safe_page,
+        page_size=safe_size,
+      ) catch {
+        @api.ApiError(failure) => return Err(describe_failure(failure))
+      }
+      let items = if memory_type == "profile" {
+        res.profiles.map(@render.format_profile)
+      } else {
+        res.episodes.map(@render.format_episode)
+      }
+      if items.is_empty() {
+        let empty_msg = if safe_page > 1 {
+          "No memories on page \{safe_page} (\{res.total_count} total)."
+        } else {
+          "No memories stored yet."
+        }
+        return Ok(tool_text(conv.reply(empty_msg)))
+      }
+      let body = "\{res.total_count} total, page \{safe_page}:\n" +
+        @render.fence(items.join("\n"))
+      Ok(tool_text(conv.reply(body)))
+    }
+    DeleteSession => {
+      let count : Result[Int32, @api.Failure] = Ok(conv.delete_all()) catch {
+        @api.ApiError(failure) => Err(failure)
+      }
+      match count {
+        Err(failure) =>
+          if route_missing(failure) {
+            Ok(
+              tool_text(conv.reply(too_old_message("delete", "delete_session"))),
+            )
+          } else if failure.code == "SESSION_BUSY" {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "EverOS is still processing this conversation's latest saves. Nothing was deleted; call delete_session again in a minute.",
+                ),
+              ),
+            )
+          } else {
+            Err(describe_failure(failure))
+          }
+        Ok(deleted) => {
+          let pending_cases = if conv.last_trajectory_ms > 0L &&
+            @api.now_ms() - conv.last_trajectory_ms < 600_000L {
+            " A trajectory recorded in the last few minutes may still be distilling into a case that appears after this delete; call delete_session again in a few minutes to remove it."
+          } else {
+            ""
+          }
+          let msg = if conv.client.settings.session_pinned {
+            "Deleted \{deleted} stored item(s) under the fixed session '\{conv.session_id}' (EVEROS_SESSION_ID). That includes anything earlier runs stored under the same id. The user profile and learned skills are unchanged.\{pending_cases}"
+          } else {
+            "Deleted \{deleted} stored item(s) saved through this connection. The user profile and learned skills are unchanged; memories from earlier connections are untouched.\{pending_cases}"
+          }
+          Ok(tool_text(conv.reply(msg)))
+        }
+      }
+    }
+    DeleteMemories(memory_ids~) => {
+      if memory_ids.is_empty() {
+        return Ok(
+          tool_text(
+            conv.reply("Error: pass the ids of the memories to delete."),
+          ),
+        )
+      }
+      if memory_ids.length() > @api.MaxDeleteIds {
+        return Ok(
+          tool_text(
+            conv.reply(
+              "Error: at most \{@api.MaxDeleteIds} memories per call; got \{memory_ids.length()}. Nothing was deleted.",
+            ),
+          ),
+        )
+      }
+      let outcome : Result[(Int32, String), @api.Failure] = Ok(
+        conv.client.delete_by_ids(memory_ids),
+      ) catch {
+        @api.ApiError(failure) => Err(failure)
+      }
+      match outcome {
+        Err(failure) =>
+          if route_missing(failure) {
+            Ok(
+              tool_text(
+                conv.reply(too_old_message("delete_by_ids", "delete_memories")),
+              ),
+            )
+          } else if failure.code == "invalid_argument" ||
+            failure.code == "INVALID_INPUT" {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "Nothing was deleted: \{failure.message}. Pass each id as list_memories or search_memory show it inside [id ...].",
+                ),
+              ),
+            )
+          } else {
+            Err(describe_failure(failure))
+          }
+        Ok((deleted, _)) => {
+          let missing = "already deleted, not this user's, outside the configured app and project, or not a memory id from list_memories/search_memory"
+          if deleted <= 0 {
+            return Ok(
+              tool_text(
+                conv.reply("Nothing was deleted: no such memory (\{missing})."),
+              ),
+            )
+          }
+          let mut msg = "Deleted \{deleted} of \{memory_ids.length()} memory(ies)."
+          if deleted < memory_ids.length() {
+            msg = "\{msg} The rest were not found (\{missing})."
+          }
+          Ok(
+            tool_text(
+              conv.reply(
+                "\{msg} The user profile is not updated right away and may still reflect them.",
+              ),
+            ),
+          )
+        }
+      }
+    }
+    RecordTrajectory(messages~) => {
+      if messages.is_empty() {
+        return Ok(
+          tool_text(
+            conv.reply("Error: messages must be a non-empty trajectory."),
+          ),
+        )
+      }
+      if messages.length() > @api.MaxTrajectoryMessages {
+        return Ok(
+          tool_text(
+            conv.reply(
+              "Error: a trajectory holds at most \{@api.MaxTrajectoryMessages} messages; got \{messages.length()}. Record the essential steps only.",
+            ),
+          ),
+        )
+      }
+      match @redact.find_secret_in(Json::array(messages)) {
+        Some(finding) =>
+          return Ok(tool_text(conv.reply(@redact.refusal(finding))))
+        None => ()
+      }
+      let wire = match
+        build_trajectory_messages(messages, conv.client.settings, @api.now_ms()) {
+        Ok(w) => w
+        Err(msg) => return Ok(tool_text(conv.reply(msg)))
+      }
+      conv.last_trajectory_ms = @api.now_ms()
+      match group {
+        Some(g) if !conv.saturated() => {
+          conv.spawn_store(g, wire, label="record_trajectory")
+          Ok(
+            tool_text(
+              conv.reply(
+                "Trajectory recording in the background. Distilled cases become available via recall_agent_experience within minutes; skills evolve over time.",
+              ),
+            ),
+          )
+        }
+        _ => {
+          conv.store_in_background(wire, label="record_trajectory")
+          Ok(
+            tool_text(
+              conv.reply(
+                "Trajectory recorded. Distilled cases become available within minutes.",
+              ),
+            ),
+          )
+        }
+      }
+    }
+    RecallExperience(task~, kind~, top_k~) => {
+      if task.trim().is_empty() {
+        return Ok(
+          tool_text(
+            conv.reply(
+              "Error: task must describe the task at hand in a few keywords.",
+            ),
+          ),
+        )
+      }
+      let res = conv.client.search(query=task, top_k~, agent=true) catch {
+        @api.ApiError(failure) => return Err(describe_failure(failure))
+      }
+      let body = @render.render_experience(res, kind)
+      let text = if body.is_empty() {
+        "No relevant experience recorded yet. Record solved tasks with record_trajectory to build it up."
+      } else {
+        @render.fence(body)
+      }
+      Ok(tool_text(conv.reply(text)))
+    }
+    ProfileResource => {
+      let res = conv.client.get(memory_type="profile", page_size=10) catch {
+        @api.ApiError(failure) => return Err(describe_failure(failure))
+      }
+      let body = @render.render_profiles(res.profiles)
+      let text = if body.is_empty() {
         "_(no profile available)_"
       } else {
-        markdown
+        @render.fence(body)
       }
       Ok(resource_text("mem://profile", text))
     }
     SearchResource(query~, top_k~) =>
-      match search_markdown(client, query, top_k) {
-        Ok(markdown) =>
-          Ok(resource_text("mem://search?q=\{query}&topK=\{top_k}", markdown))
+      match search_fenced(conv, query, top_k, false) {
+        Ok(text) =>
+          Ok(resource_text("mem://search?q=\{query}&top_k=\{top_k}", text))
         Err(message) => Err(message)
       }
   }
