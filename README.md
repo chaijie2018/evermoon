@@ -35,9 +35,12 @@ moon run --release cmd/everme-seekmoon -- mcp test
 ```
 
 `auth login` stores the account key, registers this machine's agent when the
-credential has none, and prints the agent id it holds. `auth register` is the
-repair path — after `auth disconnect-agent`, a dropped token, or a platform label
-the backend refused — and is idempotent.
+credential has none, and prints the agent id it holds. Logging in to a different
+account drops the agent this CLI had instead of carrying its token over. `auth
+register` does the binding on demand, and asks the account whether the agent it
+holds is still listed — a token retired from another machine or by `evercli` is
+replaced rather than reused. It is also the repair path for a dropped token or a
+platform label the backend refused, and is idempotent.
 
 ## Build targets
 
@@ -76,6 +79,7 @@ with the same `error.type` taxonomy and exit codes as upstream.
 | Path | Contents |
 |---|---|
 | `~/.local/share/everme-seekmoon/credentials.json` | `0600`: the `emk_` account key and this CLI's own `evt_` agent token |
+| `~/.local/share/everme-seekmoon/credentials.json.lock` | Empty; serialises registration so two logins cannot mint two agents |
 | `~/.config/everme-seekmoon/account.json` | Cached account snapshot (no secrets) |
 | `~/.local/share/everme-seekmoon/import-state.json` | Per-session import cursor |
 

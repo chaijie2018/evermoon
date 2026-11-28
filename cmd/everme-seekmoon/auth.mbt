@@ -141,7 +141,15 @@ async fn poll_device(
   platform : String,
   machine : Bool,
 ) -> Int32 {
-  poll_loop(paths, client, device_code, 0, DefaultPollSeconds, platform, machine)
+  poll_loop(
+    paths,
+    client,
+    device_code,
+    0,
+    DefaultPollSeconds,
+    platform,
+    machine,
+  )
 }
 
 ///|
@@ -208,15 +216,7 @@ async fn finish_login(
   let settings = @config.Settings::resolve()
   let base = if base.is_empty() { base_of_empty(settings) } else { base }
   let creds = @creds.Credentials::load(paths.credentials_file())
-  if !api_key.is_empty() {
-    creds.api_key = api_key
-  }
-  if !agent_token.is_empty() {
-    creds.agent_token = agent_token
-  }
-  if !agent_id.is_empty() {
-    creds.agent_id = agent_id
-  }
+  apply_login(creds, api_key, agent_token, agent_id)
   if !creds.has_api_key() {
     not_logged_in(
       "the backend approved the flow but returned no API key", "run `everme-seekmoon auth login` again",
@@ -238,7 +238,9 @@ async fn finish_login(
   // A refused registration does not undo the login — the credential is stored
   // and `auth register --platform <label>` can try another label later.
   let mut mine = creds.agent_id
-  let mut registered = false
+  // An agent that arrived with the flow was minted by this login, so it is news
+  // even though nothing was registered locally afterwards.
+  let mut registered = !agent_token.is_empty()
   let mut agent_error = ""
   if !creds.has_agent_token() {
     let outcome : Result[(String, Bool), @api.Failure] = Ok(
@@ -252,13 +254,12 @@ async fn finish_login(
         mine = id
         registered = now
       }
-      Err(failure) => {
+      Err(failure) =>
         agent_error = if failure.hint.is_empty() {
           failure.message
         } else {
           "\{failure.message} (\{failure.hint})"
         }
-      }
     }
   }
   let data : Json = {
@@ -278,6 +279,36 @@ async fn finish_login(
     "  \{agent_state_text(mine, registered, agent_error)}"
   emit(machine, text, data)
   0
+}
+
+///|
+/// Fold a login result into the stored credential.
+///
+/// A different account drops the agent this CLI had: an `evt_` belongs to the
+/// account that minted it, so carrying one over would file this machine's
+/// memories under the previous account's agent — and the platform label would
+/// be the old account's too.
+fn apply_login(
+  creds : @creds.Credentials,
+  api_key : String,
+  agent_token : String,
+  agent_id : String,
+) -> Unit {
+  let different_account = !api_key.is_empty() &&
+    !creds.api_key.is_empty() &&
+    creds.api_key != api_key
+  if different_account {
+    forget_agent(creds)
+  }
+  if !api_key.is_empty() {
+    creds.api_key = api_key
+  }
+  if !agent_token.is_empty() {
+    creds.agent_token = agent_token
+  }
+  if !agent_id.is_empty() {
+    creds.agent_id = agent_id
+  }
 }
 
 ///|

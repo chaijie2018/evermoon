@@ -100,39 +100,192 @@ pub async fn register_agent(
 }
 
 ///|
+/// Drop this CLI's agent identity in memory: the token, the id, and the label
+/// they were registered under. Used when the agent is known to belong to another
+/// account, so the next registration cannot inherit it.
+fn forget_agent(creds : @creds.Credentials) -> Unit {
+  creds.agent_id = ""
+  creds.agent_token = ""
+  creds.platform = ""
+  creds.token_prefix = ""
+}
+
+///|
 /// The agent this machine already has, or a freshly registered one. Returns
-/// `(agentId, registeredNow)`. Idempotent on purpose: a stored agent token means
-/// there is nothing to register, and running this twice must not pile up agents
-/// on the account.
+/// `(agentId, registeredNow)`. Idempotent on purpose: an agent the account still
+/// lists as connected is reused, so running this twice does not pile up agents.
 pub async fn ensure_agent(
   paths : @config.Paths,
   base : String,
   platform : String,
-) -> (String, Bool) raise {
+) -> (String, Bool) {
+  let stored = @creds.Credentials::load(paths.credentials_file())
+  if !stored.has_api_key() {
+    not_logged_in(
+      "no API key stored, so no agent can be registered", "run `everme-seekmoon auth login`, or `everme-seekmoon auth adopt-evercli` to reuse an evercli login",
+    )
+  }
+  let client = @api.Client::new(base~).with_token(stored.api_key)
+  let fingerprint = @creds.machine_id(paths.machine_file())
+  if stored.has_agent_token() &&
+    agent_still_listed(client, stored, platform, fingerprint~) {
+    return (stored.agent_id, false)
+  }
+  // One process registers at a time: two logins started together would both see
+  // "no agent" above and mint one each. The lock is advisory and dies with the
+  // process that holds it, so a crash cannot wedge the next run.
+  let lock = registration_lock(paths.credentials_file() + ".lock")
+  defer lock.close()
+  // Whoever waited on the lock re-reads the store instead of trusting the
+  // snapshot taken before it: the other process may have registered already.
   let creds = @creds.Credentials::load(paths.credentials_file())
   if !creds.has_api_key() {
     not_logged_in(
       "no API key stored, so no agent can be registered", "run `everme-seekmoon auth login`, or `everme-seekmoon auth adopt-evercli` to reuse an evercli login",
     )
   }
-  if creds.has_agent_token() {
+  if creds.has_agent_token() &&
+    creds.agent_id != stored.agent_id &&
+    agent_still_listed(client, creds, platform, fingerprint~) {
     return (creds.agent_id, false)
   }
-  let client = @api.Client::new(base~).with_token(creds.api_key)
-  let fingerprint = @creds.machine_id(paths.machine_file())
-  let (_, agent) = register_agent(client, fingerprint, platform, "SeekMoon")
+  // Either this machine has no identity, or the account no longer lists the one
+  // it has. A dead token must not survive into the registration below, and the
+  // label it carried says nothing about the label to try next.
+  forget_agent(creds)
+  let (_, agent) = mint_agent(paths, client, fingerprint, platform, creds)
+  (agent.agent_id, true)
+}
+
+///|
+/// Take the exclusive lock that makes "look, then register" safe across
+/// processes. `try_lock` is only used by the test; the CLI blocks, because the
+/// work being serialised is a single request.
+async fn registration_lock(path : String) -> @fs.File {
+  let file = @fs.open(
+    path,
+    mode=WriteOnly,
+    create_mode=OpenOrCreate,
+    permission=0o600,
+  )
+  file.lock(Exclusive)
+  file
+}
+
+///|
+/// Register this machine and store what proves it: the agent id, its token, the
+/// label it was registered under, and the token prefix a later run checks.
+///
+/// The store is proven writable before the account is asked — a token that
+/// cannot be written down would spend an agent this machine can never use — and
+/// an agent whose token still cannot be stored is retired, not abandoned.
+async fn mint_agent(
+  paths : @config.Paths,
+  client : @api.Client,
+  fingerprint : String,
+  platform : String,
+  creds : @creds.Credentials,
+) -> (Attempt, Registered) {
+  store_creds(paths.credentials_file(), creds)
+  let (attempt, agent) = register_agent(
+    client, fingerprint, platform, "SeekMoon",
+  )
   creds.agent_id = agent.agent_id
   creds.agent_token = agent.agent_token
   creds.platform = agent.platform
   creds.token_prefix = agent.token_prefix
-  creds.save(paths.credentials_file())
-  (agent.agent_id, true)
+  match try_store(paths.credentials_file(), creds) {
+    Ok(_) => ()
+    Err(reason) => {
+      // The agent exists on the account but only this machine could have used
+      // it. Retire it rather than leave an orphan nothing can reach.
+      client.disconnect_agent(agent.agent_id) catch {
+        _ => ()
+      }
+      raise @api.ApiError({
+        kind: "io",
+        message: "registered \{agent.agent_id} but could not store its token: \{reason}",
+        hint: "check permissions on \{paths.credentials_file()}, then run `everme-seekmoon auth register` again",
+        http_status: 0,
+        code: 0,
+        request_id: "",
+      })
+    }
+  }
+  (attempt, agent)
+}
+
+///|
+/// `Credentials::save` with the failure handed back instead of raised, so a
+/// caller can turn it into an `ApiError` or undo what it already did.
+async fn try_store(
+  path : String,
+  creds : @creds.Credentials,
+) -> Result[Unit, String] {
+  let attempt : Result[Unit, Error] = Ok(creds.save(path)) catch {
+    error => Err(error)
+  }
+  match attempt {
+    Ok(_) => Ok(())
+    Err(error) => Err("\{error}")
+  }
+}
+
+///|
+/// Store the credential, or fail with the `io` kind the rest of the CLI reports
+/// a filesystem problem as.
+async fn store_creds(path : String, creds : @creds.Credentials) -> Unit {
+  match try_store(path, creds) {
+    Ok(_) => ()
+    Err(reason) =>
+      raise @api.ApiError({
+        kind: "io",
+        message: "cannot write \{path}: \{reason}",
+        hint: "check permissions on that directory, then run `everme-seekmoon auth register` again",
+        http_status: 0,
+        code: 0,
+        request_id: "",
+      })
+  }
+}
+
+///|
+/// Whether the account still lists our agent as connected. A stored token is not
+/// proof of life: an agent can be retired from another machine, and evercli
+/// rotates the one it adopted, so `auth register` asks instead of assuming.
+///
+/// The lookup uses the label the agent was registered under, not the one being
+/// registered now — otherwise a stale label would look like a missing agent and
+/// every attempt would mint a new one. The rule for "still ours" is
+/// `Credentials::verify_agent`, the same one `doctor` reports by.
+async fn agent_still_listed(
+  client : @api.Client,
+  creds : @creds.Credentials,
+  platform : String,
+  fingerprint~ : String,
+) -> Bool {
+  if creds.agent_id.is_empty() {
+    return false
+  }
+  let label = if creds.platform.is_empty() { platform } else { creds.platform }
+  let items = client.list_agents(platform=label, fingerprint~)
+  @creds.verify_agent(
+    creds.agent_id,
+    effective_prefix(creds),
+    creds.platform,
+    items,
+  )
+  is Ok(_)
 }
 
 ///|
 /// One line saying what the credential store holds as an identity, for a login
 /// that registered on the way (or failed to).
-fn agent_state_text(agent_id : String, registered : Bool, error : String) -> String {
+fn agent_state_text(
+  agent_id : String,
+  registered : Bool,
+  error : String,
+) -> String {
   if !error.is_empty() {
     "agent none  (registration failed: \{error})"
   } else if agent_id.is_empty() {
