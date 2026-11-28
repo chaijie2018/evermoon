@@ -1,10 +1,7 @@
-// `everme-seekmoon` — the EverMe CLI for SeekMoon. argparse owns the command tree; each
-// command returns the process status and raises `@api.ApiError` for anything a
-// user can act on, which `dispatch` renders as text or as the error envelope.
+// `everos-seekmoon` — the EverOS CLI and MCP server for SeekMoon.
+// Connects SeekMoon to EverOS Memory API v2 (EverOS Cloud or self-hosted OSS).
 
 ///|
-/// The options every command accepts: where to talk, whom to be, and how to
-/// print. Global so they read the same before or after the subcommand.
 fn global_options() -> Array[@argparse.OptionArg] {
   [
     @argparse.OptionArg(
@@ -15,29 +12,41 @@ fn global_options() -> Array[@argparse.OptionArg] {
       about="Output format: text or json.",
     ),
     @argparse.OptionArg(
-      "platform",
-      long="platform",
+      "base-url",
+      long="base-url",
       default_values=[""],
       global=true,
-      about="Platform label to register under upstream (default: seekmoon, or EVERME_PLATFORM).",
+      about="EverOS API base URL (default: EVEROS_BASE_URL, stored config, or https://api.evermind.ai).",
     ),
     @argparse.OptionArg(
-      "api-base",
-      long="api-base",
+      "user-id",
+      long="user-id",
       default_values=[""],
       global=true,
-      about="EverMe API base URL (default: https://api.everme.evermind.ai, or EVERME_API_BASE).",
+      about="EverOS user id (default: EVEROS_USER_ID, stored config, or default-user).",
+    ),
+    @argparse.OptionArg(
+      "app-id",
+      long="app-id",
+      default_values=[""],
+      global=true,
+      about="EverOS app scope (default: EVEROS_APP_ID, stored config, or default).",
+    ),
+    @argparse.OptionArg(
+      "project-id",
+      long="project-id",
+      default_values=[""],
+      global=true,
+      about="EverOS project scope (default: EVEROS_PROJECT_ID, stored config, or default).",
     ),
   ]
 }
 
 ///|
-/// The command tree. `subcommand_required` keeps a bare `everme-seekmoon` an error:
-/// automation should say what it wants.
 fn root_command() -> @argparse.Command {
   Command(
-    "everme-seekmoon",
-    about="EverMe personal memory for SeekMoon.",
+    "everos-seekmoon",
+    about="EverOS long-term memory (API v2) for SeekMoon — Cloud or self-hosted.",
     subcommand_required=true,
     disable_help_subcommand=true,
     options=global_options(),
@@ -45,71 +54,48 @@ fn root_command() -> @argparse.Command {
       Command("version", about="Print the version."),
       Command(
         "auth",
-        about="Log in, inspect, adopt, or drop this machine's EverMe credential.",
+        about="Store, inspect, or remove this machine's local EverOS credentials and defaults.",
         subcommand_required=true,
         disable_help_subcommand=true,
         subcommands=[
           Command(
-            "login",
-            about="Device-flow login in the terminal (or store an API key).",
+            "set-key",
+            about="Store an EverOS API key (and/or self-hosted base URL & scope) in 0600 credentials.json.",
             options=[
               @argparse.OptionArg(
                 "api-key",
                 long="api-key",
                 default_values=[""],
-                about="Store this emk_ API key instead of running the device flow.",
-              ),
-              @argparse.OptionArg(
-                "device-code",
-                long="device-code",
-                default_values=[""],
-                about="Poll once for a device flow started earlier (resume a --no-wait login).",
+                about="EverOS API key from https://everos.evermind.ai/api-keys (omit when configuring self-hosted EverOS).",
               ),
             ],
             flags=[
               @argparse.FlagArg(
-                "no-wait",
-                long="no-wait",
-                about="Start the device flow, print the URL and code, and exit without polling.",
+                "no-verify",
+                long="no-verify",
+                about="Skip the live connectivity check after saving.",
               ),
             ],
           ),
           Command(
             "status",
-            about="Show the stored credential (masked) and the cached account.",
+            about="Show the effective EverOS configuration (env overrides + masked local store).",
           ),
           Command(
-            "adopt-evercli",
-            about="Reuse an evercli login already present on this machine.",
-          ),
-          Command(
-            "register",
-            about="Bind this machine to the account as an agent; idempotent, and what `auth login` does on the way out.",
-          ),
-          Command("logout", about="Delete the stored credential."),
-          Command(
-            "disconnect-agent",
-            about="Disconnect one of this account's agents, e.g. one registered under a label you no longer want.",
-            options=[
-              @argparse.OptionArg(
-                "agent-id",
-                long="agent-id",
-                default_values=[""],
-                about="Agent id to disconnect; `everme-seekmoon doctor` prints this CLI's own agent id.",
-              ),
-            ],
+            "logout",
+            about="Delete the local credentials.json file (environment variables are unaffected).",
           ),
         ],
       ),
       Command(
         "import",
-        about="Bring existing history into EverMe.",
+        about="Bring existing SeekMoon history into EverOS.",
         subcommand_required=true,
         disable_help_subcommand=true,
         subcommands=[
           Command(
             "sessions",
-            about="Import this machine's SeekMoon sessions, incrementally.",
+            about="Import this machine's SeekMoon sessions incrementally into EverOS API v2.",
             options=[
               @argparse.OptionArg(
                 "store",
@@ -133,7 +119,7 @@ fn root_command() -> @argparse.Command {
                 "batch",
                 long="batch",
                 default_values=[""],
-                about="Steps per request (default 100; the gateway caps a request at 500). A batch never stops between a tool call and its result.",
+                about="Steps per request (default 100; EverOS caps a request at 500). A batch never stops between a tool call and its result.",
               ),
               @argparse.OptionArg(
                 "idle-seconds",
@@ -154,7 +140,7 @@ fn root_command() -> @argparse.Command {
       ),
       Command(
         "mcp",
-        about="Serve EverMe memory over MCP (stdio), or self-check it.",
+        about="Serve EverOS memory over MCP (stdio), or self-check it.",
         subcommand_required=true,
         disable_help_subcommand=true,
         subcommands=[
@@ -164,32 +150,19 @@ fn root_command() -> @argparse.Command {
           ),
           Command(
             "test",
-            about="Self-check: the protocol answers a host would get, plus one real mem_context.",
+            about="Self-check: verify the 8-tool MCP handshake and one live get_profile call.",
           ),
         ],
       ),
       Command(
         "doctor",
-        about="Check credentials, connectivity, and the platform label.",
-        flags=[
-          @argparse.FlagArg(
-            "probe-platform",
-            long="probe-platform",
-            about="Ask the backend whether it accepts the platform label: one /agents/list and one /agents call (the latter registers an agent unless --no-register).",
-          ),
-          @argparse.FlagArg(
-            "no-register",
-            long="no-register",
-            about="With --probe-platform, stop after /agents/list and do not register an agent.",
-          ),
-        ],
+        about="Check EverOS configuration, API v2 connectivity, and local session import cursor lag.",
       ),
     ],
   )
 }
 
 ///|
-/// Run `everme-seekmoon`.
 async fn main {
   let status = dispatch() catch {
     @api.ApiError(failure) => {
@@ -205,9 +178,6 @@ async fn main {
 }
 
 ///|
-/// Parse, run the selected command, and report a command failure in the shape
-/// the caller asked for: envelope on stdout for `--format json`, one line plus
-/// a hint on stderr otherwise.
 async fn dispatch() -> Int32 {
   let matches = @argparse.parse(root_command(), env=@env.get_env_vars())
   guard matches.subcommand is Some((name, selected)) else {
@@ -232,7 +202,6 @@ async fn dispatch() -> Int32 {
 }
 
 ///|
-/// Dispatch on the selected subcommand.
 async fn run_command(name : String, m : @argparse.Matches) -> Int32 {
   match name {
     "version" => command_version(m)
@@ -245,19 +214,21 @@ async fn run_command(name : String, m : @argparse.Matches) -> Int32 {
 }
 
 ///|
-/// `everme-seekmoon version`.
-fn command_version(m : @argparse.Matches) -> Int32 raise {
+async fn command_version(m : @argparse.Matches) -> Int32 {
   let machine = machine_of(m)
-  let settings = @config.Settings::resolve()
+  let settings = resolve_settings(m)
   if machine {
     emit(true, "", {
-      "name": "everme-seekmoon",
+      "name": "everos-seekmoon",
       "version": Json(@config.Version),
-      "platform": Json(settings.platform),
+      "baseUrl": Json(settings.base_url),
+      "userId": Json(settings.user_id),
+      "appId": Json(settings.app_id),
+      "projectId": Json(settings.project_id),
     })
   } else {
     println(
-      "everme-seekmoon \{@config.Version} (EverMe personal memory for SeekMoon)",
+      "everos-seekmoon \{@config.Version} (EverOS API v2 memory for SeekMoon)",
     )
   }
   0

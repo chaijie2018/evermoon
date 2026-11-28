@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Check
+
+type ImportCursorStatus
+
+// Type aliases
+
+// Traits

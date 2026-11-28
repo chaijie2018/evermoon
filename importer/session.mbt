@@ -1,4 +1,4 @@
-// Reading a SeekMoon session log into the messages EverMe wants.
+// Reading a SeekMoon session log into the messages EverOS API v2 wants.
 
 // A session file is one JSON header line followed by append-only records:
 
@@ -108,9 +108,9 @@ fn int_of(json : Json, name : String) -> Int64 {
 }
 
 ///|
-/// The tool calls of one assistant turn, in the gateway's shape:
-/// `{id, type, name, arguments}`, with `arguments` kept as the JSON text the model
-/// produced (the gateway stores it verbatim).
+/// The tool calls of one assistant turn, in EverOS API v2's wire shape:
+/// `{"id", "type": "function", "function": {"name", "arguments"}}`, with
+/// `arguments` kept as a JSON string.
 fn tool_calls_of(payload : Json) -> Array[Json] {
   let raw = match payload {
     Object(fields) =>
@@ -139,8 +139,7 @@ fn tool_calls_of(payload : Json) -> Array[Json] {
     calls.push({
       "id": Json(id),
       "type": "function",
-      "name": Json(name),
-      "arguments": Json(arguments),
+      "function": { "name": Json(name), "arguments": Json(arguments) },
     })
   }
   calls
@@ -170,7 +169,11 @@ fn call_ids(calls : Array[Json]) -> Array[(String, String)] {
   for call in calls {
     let id = text_of(call, "id")
     if !id.is_empty() {
-      out.push((id, text_of(call, "name")))
+      let name = match @api.object_field(call, "function") {
+        Some(fn_obj) => text_of(fn_obj, "name")
+        None => text_of(call, "name")
+      }
+      out.push((id, name))
     }
   }
   out
@@ -407,30 +410,84 @@ fn payload_of(item : Json) -> Json? {
 }
 
 ///|
-/// One turn in the gateway's message shape.
-pub fn message_of(turn : Turn) -> Json {
-  let fields : Map[String, Json] = Map([])
-  fields["role"] = Json(turn.role)
-  if !turn.content.is_empty() {
-    fields["content"] = Json(turn.content)
+/// Normalize a timestamp into Unix milliseconds (EverOS v2's required unit).
+/// Values below `1_000_000_000_000` are treated as seconds and scaled by 1000.
+fn to_millis(ts : Int64, fallback_ms : Int64) -> Int64 {
+  if ts <= 0L {
+    fallback_ms
+  } else if ts < 1_000_000_000_000L {
+    ts * 1000L
+  } else {
+    ts
   }
+}
+
+///|
+/// One turn in EverOS API v2's message shape: `sender_id`, `sender_name`
+/// (non-tool), `role`, `content` (redacted), `tool_call_id`, `tool_calls`, and
+/// millisecond `timestamp`.
+pub fn message_of(
+  turn : Turn,
+  user_id~ : String = @config.DefaultUserId,
+  assistant_sender_id~ : String = "assistant-\{@config.DefaultUserId}",
+  fallback_ts_ms~ : Int64 = 0L,
+) -> Json {
+  let fields : Map[String, Json] = Map([])
+  let sender_id = if turn.role == "user" {
+    user_id
+  } else {
+    assistant_sender_id
+  }
+  fields["sender_id"] = Json(sender_id)
+  if turn.role != "tool" {
+    fields["sender_name"] = Json(
+      if turn.role == "user" {
+        "User"
+      } else {
+        "Assistant"
+      },
+    )
+  }
+  fields["role"] = Json(turn.role)
+  fields["content"] = Json(@redact.mask(turn.content))
   if !turn.tool_call_id.is_empty() {
-    fields["toolCallId"] = Json(turn.tool_call_id)
+    fields["tool_call_id"] = Json(turn.tool_call_id)
   }
   if !turn.tool_calls.is_empty() {
-    fields["toolCalls"] = Json::array(turn.tool_calls)
+    fields["tool_calls"] = Json::array(turn.tool_calls)
   }
-  if turn.timestamp > 0 {
-    fields["timestamp"] = Json::number(turn.timestamp.to_double())
+  let ts = to_millis(turn.timestamp, fallback_ts_ms)
+  if ts > 0L {
+    fields["timestamp"] = Json::number(ts.to_double())
   }
   Json::object(fields)
 }
 
 ///|
-/// The conversation id a session maps to: stable, and namespaced so a session id
-/// can never collide with another host's conversation.
+/// Sanitize a session id into EverOS's path-safe charset `[A-Za-z0-9_.@+-]`.
+fn sanitize_session_segment(id : String) -> String {
+  let out = StringBuilder()
+  for ch in id {
+    if ch
+      is ('a'..<='z' | 'A'..<='Z' | '0'..<='9' | '_' | '.' | '@' | '+' | '-') {
+      out.write_char(ch)
+    } else {
+      out.write_char('-')
+    }
+  }
+  let res = out.to_string()
+  if res.length() > 100 {
+    res[:100].to_owned()
+  } else {
+    res
+  }
+}
+
+///|
+/// The EverOS session id a SeekMoon session maps to: stable, namespaced, and
+/// path-safe (`[A-Za-z0-9_.@+-]`) for self-hosted EverOS.
 pub fn conversation_id(session_id : String) -> String {
-  "openseek:\{session_id}"
+  "openseek-\{sanitize_session_segment(session_id)}"
 }
 
 ///|
