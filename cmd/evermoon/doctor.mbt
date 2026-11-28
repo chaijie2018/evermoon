@@ -1,4 +1,4 @@
-// `everos-seekmoon doctor` — check effective EverOS configuration, API v2
+// `evermoon doctor` — check effective EverOS configuration, API v2
 // reachability, and local session import cursor lag.
 
 ///|
@@ -166,7 +166,7 @@ async fn import_cursor_check(
     Check::ok(
       "import",
       0,
-      "\{report.imported_sessions} session(s), \{report.imported_steps} step(s) pending in \{store}\{open}; run `everos-seekmoon import sessions`",
+      "\{report.imported_sessions} session(s), \{report.imported_steps} step(s) pending in \{store}\{open}; run `evermoon import sessions`",
     )
   } else if report.active_sessions > 0 {
     Check::ok(
@@ -194,7 +194,7 @@ async fn doctor_command(m : @argparse.Matches) -> Int32 {
     checks.push(
       Check::skipped(
         "config",
-        "no API key for \{settings.base_url} (set EVEROS_API_KEY, run `everos-seekmoon auth set-key --api-key <key>`, or point EVEROS_BASE_URL to self-hosted EverOS)",
+        "no API key for \{settings.base_url} (set EVEROS_API_KEY, run `evermoon auth set-key --api-key <key>`, or point EVEROS_BASE_URL to self-hosted EverOS)",
       ),
     )
   } else {
@@ -245,7 +245,7 @@ async fn doctor_command(m : @argparse.Matches) -> Int32 {
 
   let total = checks.length()
   let text = StringBuilder()
-  text.write_string("everos-seekmoon doctor\n")
+  text.write_string("evermoon doctor\n")
   text.write_string("  base-url \{settings.base_url}\n")
   text.write_string("  user-id  \{settings.user_id}\n")
   text.write_string("  scope    \{settings.app_id}/\{settings.project_id}\n")

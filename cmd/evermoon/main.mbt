@@ -1,4 +1,4 @@
-// `everos-seekmoon` — the EverOS CLI and MCP server for SeekMoon.
+// `evermoon` — the EverOS CLI and MCP server for SeekMoon.
 // Connects SeekMoon to EverOS Memory API v2 (EverOS Cloud or self-hosted OSS).
 
 ///|
@@ -45,7 +45,7 @@ fn global_options() -> Array[@argparse.OptionArg] {
 ///|
 fn root_command() -> @argparse.Command {
   Command(
-    "everos-seekmoon",
+    "evermoon",
     about="EverOS long-term memory (API v2) for SeekMoon — Cloud or self-hosted.",
     subcommand_required=true,
     disable_help_subcommand=true,
@@ -219,7 +219,7 @@ async fn command_version(m : @argparse.Matches) -> Int32 {
   let settings = resolve_settings(m)
   if machine {
     emit(true, "", {
-      "name": "everos-seekmoon",
+      "name": "evermoon",
       "version": Json(@config.Version),
       "baseUrl": Json(settings.base_url),
       "userId": Json(settings.user_id),
@@ -227,9 +227,7 @@ async fn command_version(m : @argparse.Matches) -> Int32 {
       "projectId": Json(settings.project_id),
     })
   } else {
-    println(
-      "everos-seekmoon \{@config.Version} (EverOS API v2 memory for SeekMoon)",
-    )
+    println("evermoon \{@config.Version} (EverOS API v2 memory for SeekMoon)")
   }
   0
 }

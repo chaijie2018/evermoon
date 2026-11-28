@@ -89,7 +89,7 @@ moonx {{coordinate}} import sessions
 ```
 
 Do not run `import sessions` yourself mid-task: it writes its cursor at
-`~/.local/share/everos-seekmoon/import-state.json`, which may hit sandbox write
+`~/.local/share/evermoon/import-state.json`, which may hit sandbox write
 limits and may duplicate what `add_memory` already saved. (Any turn still being
 written is left out automatically so an import never splits an active turn.)
 

@@ -24,8 +24,8 @@ jobs:
 
       - name: Build (wasm & native)
         run: |
-          moon build cmd/everos-seekmoon
-          moon build --target native cmd/everos-seekmoon
+          moon build cmd/evermoon
+          moon build --target native cmd/evermoon
 
       - name: Test (wasm & native)
         run: |

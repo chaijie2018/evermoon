@@ -98,10 +98,7 @@ fn initialize_result(params : Json) -> Json {
       "tools": Json::empty_object(),
       "resources": Json::empty_object(),
     },
-    "serverInfo": {
-      "name": "everos-seekmoon",
-      "version": Json(@config.Version),
-    },
+    "serverInfo": { "name": "evermoon", "version": Json(@config.Version) },
     "instructions": Json(instructions()),
   }
 }

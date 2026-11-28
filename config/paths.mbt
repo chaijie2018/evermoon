@@ -1,7 +1,7 @@
-// XDG directory layout for `everos-seekmoon`:
-//   - config: ~/.config/everos-seekmoon
-//   - data:   ~/.local/share/everos-seekmoon (0600 credentials.json, import-state.json)
-//   - cache:  ~/.cache/everos-seekmoon
+// XDG directory layout for `evermoon`:
+//   - config: ~/.config/evermoon
+//   - data:   ~/.local/share/evermoon (0600 credentials.json, import-state.json)
+//   - cache:  ~/.cache/evermoon
 
 ///|
 /// The resolved directory layout.
@@ -41,9 +41,9 @@ pub fn home() -> String raise {
 pub fn Paths::resolve() -> Paths raise {
   let home = home()
   {
-    config_dir: bucket("XDG_CONFIG_HOME", home + "/.config", "everos-seekmoon"),
-    data_dir: bucket("XDG_DATA_HOME", home + "/.local/share", "everos-seekmoon"),
-    cache_dir: bucket("XDG_CACHE_HOME", home + "/.cache", "everos-seekmoon"),
+    config_dir: bucket("XDG_CONFIG_HOME", home + "/.config", "evermoon"),
+    data_dir: bucket("XDG_DATA_HOME", home + "/.local/share", "evermoon"),
+    cache_dir: bucket("XDG_CACHE_HOME", home + "/.cache", "evermoon"),
   }
 }
 

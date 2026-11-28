@@ -1,10 +1,10 @@
 // Pure rendering and marketplace validation for `tools/gen-skill`.
 
 ///|
-const ServerName : String = "everos-seekmoon"
+const ServerName : String = "evermoon"
 
 ///|
-const SkillDirName : String = "everos-seekmoon"
+const SkillDirName : String = "evermoon"
 
 ///|
 const SkillFileName : String = "SKILL.md"
@@ -16,7 +16,7 @@ const SkillConfigFileName : String = "mcp.json"
 const ModuleName : String = "chaijie2018/EverOS-for-SeekMoon"
 
 ///|
-const PackagePath : String = "cmd/everos-seekmoon"
+const PackagePath : String = "cmd/evermoon"
 
 ///|
 fn coordinate() -> String {

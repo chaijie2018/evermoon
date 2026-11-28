@@ -237,9 +237,9 @@ pub fn classify(http_status : Int32) -> String {
 pub fn hint_for(kind : String) -> String {
   match kind {
     "auth" =>
-      "set EVEROS_API_KEY or run `everos-seekmoon auth set-key --api-key <key>`"
+      "set EVEROS_API_KEY or run `evermoon auth set-key --api-key <key>`"
     "not_logged_in" =>
-      "set EVEROS_API_KEY, run `everos-seekmoon auth set-key`, or point EVEROS_BASE_URL to a self-hosted EverOS server"
+      "set EVEROS_API_KEY, run `evermoon auth set-key`, or point EVEROS_BASE_URL to a self-hosted EverOS server"
     "rate_limit" => "check EverOS account quota (MCU) or wait before retrying"
     "network" => "check connectivity and EVEROS_BASE_URL"
     "invalid_args" =>

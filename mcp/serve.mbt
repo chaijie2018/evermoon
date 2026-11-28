@@ -22,7 +22,7 @@ fn debugging() -> Bool {
 ///|
 async fn log(text : String) -> Unit {
   if debugging() {
-    @stdio.stderr.text.write("[everos-seekmoon-mcp] \{text}\n") catch {
+    @stdio.stderr.text.write("[evermoon-mcp] \{text}\n") catch {
       _ => ()
     }
   }

@@ -1,13 +1,13 @@
 ---
-name: everos-seekmoon
-description: EverOS long-term memory (API v2, Cloud or self-hosted) — recall past conversations, user profile, and distilled agent skills/cases, save durable facts and task trajectories, and manage stored memories via the `everos-seekmoon` MCP server.
+name: evermoon
+description: EverOS long-term memory (API v2, Cloud or self-hosted) — recall past conversations, user profile, and distilled agent skills/cases, save durable facts and task trajectories, and manage stored memories via the `evermoon` MCP server.
 ---
 
 # EverOS memory
 
 This workspace connects SeekMoon to **EverOS** (EverOS Cloud or self-hosted
 open-source EverOS via API v2). Its tools are **not** native tools — they live
-on the `everos-seekmoon` MCP server and are called from an `mbtx` script.
+on the `evermoon` MCP server and are called from an `mbtx` script.
 
 ## If this machine is not configured yet
 
@@ -15,18 +15,18 @@ The server runs through `moonx` with no Python or Node dependency:
 
 ```bash
 # EverOS Cloud (get an API key at https://everos.evermind.ai/api-keys)
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon@0.2.0 auth set-key --api-key sk-...
+moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 auth set-key --api-key sk-...
 
 # Or self-hosted EverOS (no API key needed)
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon@0.2.0 auth set-key --base-url http://127.0.0.1:8000
+moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 auth set-key --base-url http://127.0.0.1:8000
 ```
 
 You can also set `EVEROS_API_KEY` / `EVEROS_BASE_URL` / `EVEROS_USER_ID` /
 `EVEROS_APP_ID` / `EVEROS_PROJECT_ID` in the environment (env vars always take
-precedence over the `0600` local credential store). Run `moonx chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon@0.2.0 doctor`
+precedence over the `0600` local credential store). Run `moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 doctor`
 to verify connectivity.
 
-## Tool surface (`everos-seekmoon`)
+## Tool surface (`evermoon`)
 
 All eight official `everos-mcp` tools are available:
 
@@ -64,7 +64,7 @@ import {
 ---
 
 async fn main {
-  let reply = @mcp.call("everos-seekmoon", "search_memory", { "query": "short keywords" })
+  let reply = @mcp.call("evermoon", "search_memory", { "query": "short keywords" })
   println(reply.content)
 }
 ```
@@ -84,12 +84,12 @@ nothing, local session history may not have been imported yet. Give the user
 the terminal commands (preview first):
 
 ```bash
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon@0.2.0 import sessions --dry-run
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon@0.2.0 import sessions
+moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 import sessions --dry-run
+moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 import sessions
 ```
 
 Do not run `import sessions` yourself mid-task: it writes its cursor at
-`~/.local/share/everos-seekmoon/import-state.json`, which may hit sandbox write
+`~/.local/share/evermoon/import-state.json`, which may hit sandbox write
 limits and may duplicate what `add_memory` already saved. (Any turn still being
 written is left out automatically so an import never splits an active turn.)
 
@@ -102,7 +102,7 @@ tool result):
 
 ```mbtx
 async fn main {
-  let reply = @mcp.call("everos-seekmoon", "add_memory", { "user_message": "…" })
+  let reply = @mcp.call("evermoon", "add_memory", { "user_message": "…" })
   println(reply.content)
 }
 ```

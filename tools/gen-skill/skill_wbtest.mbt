@@ -73,13 +73,13 @@ test "the coordinate pins a version" {
     .map(p => p.to_owned())
     .collect()
   assert_eq(parts.length(), 2)
-  assert_eq(parts[0], "chaijie2018/EverOS-for-SeekMoon/cmd/everos-seekmoon")
+  assert_eq(parts[0], "chaijie2018/EverOS-for-SeekMoon/cmd/evermoon")
   assert_false(parts[1].is_blank())
 }
 
 ///|
 test "the marketplace name rules" {
-  assert_true(valid_skill_name("everos-seekmoon"))
+  assert_true(valid_skill_name("evermoon"))
   assert_true(valid_skill_name("a"))
   assert_true(valid_skill_name("a1-b2"))
   assert_false(valid_skill_name(""))
@@ -139,7 +139,7 @@ async test "the pinned coordinate matches moon.mod's version" {
 async test "gen-skill --out writes SKILL.md, mcp.json, and README.md without machine paths" {
   let root = module_root(@env.current_dir().unwrap_or("."))
   let skill = render_from_checkout(root)
-  let dir = @fs.tmpdir(prefix="everos-seekmoon-skill-")
+  let dir = @fs.tmpdir(prefix="evermoon-skill-")
   defer @async.protect_from_cancel(() => purge(dir))
   let report = write_skill_dir(dir, skill, false)
   assert_true(report.written)
@@ -164,7 +164,7 @@ async test "gen-skill --out writes SKILL.md, mcp.json, and README.md without mac
 async test "gen-skill --out --dry-run reports the files and writes nothing" {
   let root = module_root(@env.current_dir().unwrap_or("."))
   let skill = render_from_checkout(root)
-  let base = @fs.tmpdir(prefix="everos-seekmoon-skill-")
+  let base = @fs.tmpdir(prefix="evermoon-skill-")
   defer @async.protect_from_cancel(() => purge(base))
   let dir = base + "/not-written"
   let report = write_skill_dir(dir, skill, true)

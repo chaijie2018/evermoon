@@ -1,6 +1,6 @@
 ///|
 async test "credentials save and load round-trip with masked summary" {
-  let dir = "/tmp/everos-seekmoon-creds-test"
+  let dir = "/tmp/evermoon-creds-test"
   let path = dir + "/credentials.json"
   let creds : @creds.Credentials = {
     api_key: "sk-1234567890abcdef9999",
@@ -27,9 +27,7 @@ async test "credentials save and load round-trip with masked summary" {
 
 ///|
 async test "missing credentials file loads as empty" {
-  let loaded = @creds.Credentials::load(
-    "/tmp/everos-seekmoon-nonexistent-9999.json",
-  )
+  let loaded = @creds.Credentials::load("/tmp/evermoon-nonexistent-9999.json")
   inspect(loaded.has_api_key(), content="false")
   inspect(loaded.user_id, content="")
 }

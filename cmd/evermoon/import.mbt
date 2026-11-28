@@ -1,4 +1,4 @@
-// `everos-seekmoon import sessions` — incremental cold-start import from
+// `evermoon import sessions` — incremental cold-start import from
 // SeekMoon's local `.openseek/sessions` logs into EverOS API v2.
 
 ///|
@@ -82,7 +82,7 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
   }
   let report = @importer.run(options, client)
   let text = StringBuilder()
-  text.write_string("everos-seekmoon import sessions\n")
+  text.write_string("evermoon import sessions\n")
   text.write_string("  store    \{store}\n")
   for session in report.sessions {
     if session.steps > 0 {
@@ -103,7 +103,7 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
   }
   if !dry_run && report.imported_steps > 0 {
     text.write_string(
-      "Next: indexing catches up over the next minute; `everos-seekmoon mcp test` checks the profile as it is now.\n",
+      "Next: indexing catches up over the next minute; `evermoon mcp test` checks the profile as it is now.\n",
     )
   }
   let data : Json = {
