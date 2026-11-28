@@ -1,53 +1,58 @@
-// The four memory endpoints, in the shape the MCP server needs them. All of
-// them are Bearer (`evt_`) calls: the agent is bound from the token, so no
-// request names it.
+// The six EverOS Memory API v2 endpoints:
+//   POST /api/v2/memory/add
+//   POST /api/v2/memory/flush
+//   POST /api/v2/memory/search
+//   POST /api/v2/memory/get
+//   POST /api/v2/memory/delete
+//   POST /api/v2/memory/delete_by_ids
 //
-// Clamping lives here as well as at the tool boundary: `query` is capped at the
-// backend's limit and `topK` at the contract's ceiling, so a model that pastes a
-// whole transcript or asks for 9999 results still gets an answer instead of a
-// validation error.
+// Wire contract matches `EverMind-AI/EverOS-MCP/src/everos_mcp/client.py`.
 
 ///|
-/// `POST /mem/search` unpacked: episodes arrive under `items`, with parallel
-/// profile, transcript, and agent-memory arrays beside them.
-pub(all) struct SearchBundle {
-  memories : Array[Json]
-  profiles : Array[Json]
-  raw_messages : Array[Json]
-  skills : Array[Json]
-  cases : Array[Json]
-  request_id : String
-}
-
-///|
-/// `POST /mem/context` unpacked: either a pre-rendered block or a structured
-/// profile the caller renders.
-pub(all) struct ContextBundle {
-  context : String
-  profile : Json?
-  memory_count : Int32
-  request_id : String
-}
-
-///|
-/// The backend's query cap (it counts runes; UTF-16 units are never fewer, so a
-/// value clamped here always fits).
+/// Maximum query characters sent to `/api/v2/memory/search`.
 pub const QueryMaxChars : Int32 = 1024
 
 ///|
-/// `topK` default, per the public contract.
-pub const TopKDefault : Int32 = 10
+/// Default `top_k`: `-1` lets EverOS choose how many results to return.
+pub const TopKDefault : Int32 = -1
 
 ///|
-/// `topK` ceiling, per the public contract.
-pub const TopKMax : Int32 = 50
+/// Upper bound on explicit `top_k` values (1..=100).
+pub const TopKMax : Int32 = 100
 
 ///|
-/// The gateway's per-request message cap for `/mem/agent-memory`.
-pub const MaxMessagesPerRequest : Int32 = 500
+/// EverOS `/api/v2/memory/add` per-request message cap.
+pub const MaxTrajectoryMessages : Int32 = 500
 
 ///|
-/// Trim a query and cap it at the backend's limit.
+/// EverOS `/api/v2/memory/delete_by_ids` per-request id cap.
+pub const MaxDeleteIds : Int32 = 50
+
+///|
+/// First self-hosted EverOS release with delete endpoints.
+pub const MinDeleteVersion : String = "1.6.0"
+
+///|
+/// Decoded response from `POST /api/v2/memory/search`.
+pub(all) struct SearchResult {
+  episodes : Array[Json]
+  profiles : Array[Json]
+  agent_cases : Array[Json]
+  agent_skills : Array[Json]
+  request_id : String
+}
+
+///|
+/// Decoded response from `POST /api/v2/memory/get`.
+pub(all) struct GetResult {
+  total_count : Int32
+  episodes : Array[Json]
+  profiles : Array[Json]
+  request_id : String
+}
+
+///|
+/// Trim `text` and cap it at `QueryMaxChars`.
 pub fn clamp_query(text : String) -> String {
   let trimmed = text.trim()
   if trimmed.length() > QueryMaxChars {
@@ -58,10 +63,12 @@ pub fn clamp_query(text : String) -> String {
 }
 
 ///|
-/// A usable `topK`: non-positive falls back to the default, oversize is capped.
+/// EverOS search range: `-1` lets the engine choose, else clamped to `1..=100`.
 pub fn normalize_top_k(value : Int32) -> Int32 {
-  if value <= 0 {
-    TopKDefault
+  if value == -1 {
+    -1
+  } else if value < 1 {
+    1
   } else if value > TopKMax {
     TopKMax
   } else {
@@ -70,8 +77,7 @@ pub fn normalize_top_k(value : Int32) -> Int32 {
 }
 
 ///|
-/// `name` of `arguments` as a `topK`, or the default when it is absent or not a
-/// number. A model asking for a bad value gets a recall, not an error.
+/// Read `name` of `arguments` as a `top_k`, defaulting to `-1` when absent.
 pub fn top_k_field(arguments : Json, name : String) -> Int32 {
   match arguments {
     Object(fields) =>
@@ -84,121 +90,166 @@ pub fn top_k_field(arguments : Json, name : String) -> Int32 {
 }
 
 ///|
-/// `POST /mem/search`.
+/// Populate `app_id` and `project_id` on `payload`.
+fn put_scope(payload : Map[String, Json], settings : @config.Settings) -> Unit {
+  payload["app_id"] = Json(settings.app_id)
+  payload["project_id"] = Json(settings.project_id)
+}
+
+///|
+/// Populate either `agent_id` (when `agent == true`) or `user_id` on `payload`.
+/// EverOS v2 requires exactly one owner field.
+fn put_owner(
+  payload : Map[String, Json],
+  settings : @config.Settings,
+  agent : Bool,
+) -> Unit {
+  if agent {
+    payload["agent_id"] = Json(settings.assistant_sender_id)
+  } else {
+    payload["user_id"] = Json(settings.user_id)
+  }
+}
+
+///|
+/// `POST /api/v2/memory/add` — append messages to a session buffer.
+/// When `sync == true`, sends `async_mode: false` so the buffer write lands
+/// before an immediate `flush`.
+pub async fn Client::add(
+  self : Client,
+  messages : Array[Json],
+  session_id~ : String,
+  sync~ : Bool = false,
+) -> (Json, String) raise ApiError {
+  let payload : Map[String, Json] = Map([])
+  put_scope(payload, self.settings)
+  payload["session_id"] = Json(session_id)
+  payload["messages"] = Json::array(messages)
+  if sync {
+    payload["async_mode"] = Json(false)
+  }
+  self.request("/api/v2/memory/add", Json::object(payload), write=true)
+}
+
+///|
+/// `POST /api/v2/memory/flush` — close the session buffer and run extraction.
+pub async fn Client::flush(
+  self : Client,
+  session_id~ : String,
+) -> (Json, String) raise ApiError {
+  let payload : Map[String, Json] = Map([])
+  put_scope(payload, self.settings)
+  payload["session_id"] = Json(session_id)
+  self.request("/api/v2/memory/flush", Json::object(payload), write=true)
+}
+
+///|
+/// `POST /api/v2/memory/search` — search user memories (`agent=false`) or
+/// distilled agent experience (`agent=true`).
 pub async fn Client::search(
   self : Client,
   query~ : String,
-  top_k~ : Int32,
-) -> SearchBundle raise ApiError {
-  let exchange = self.request("/mem/search", {
-    "query": Json(clamp_query(query)),
-    "topK": Json(normalize_top_k(top_k)),
-  })
-  let result = exchange.envelope.result
+  top_k~ : Int32 = TopKDefault,
+  method_~ : String = "hybrid",
+  include_profile~ : Bool = false,
+  agent~ : Bool = false,
+) -> SearchResult raise ApiError {
+  let payload : Map[String, Json] = Map([])
+  put_scope(payload, self.settings)
+  put_owner(payload, self.settings, agent)
+  payload["query"] = Json(clamp_query(query))
+  payload["method"] = Json(method_)
+  payload["top_k"] = Json(normalize_top_k(top_k))
+  payload["include_profile"] = Json(include_profile)
+  let (data, request_id) = self.request(
+    "/api/v2/memory/search",
+    Json::object(payload),
+    write=false,
+  )
   {
-    memories: array_field(result, "items"),
-    profiles: array_field(result, "profiles"),
-    raw_messages: array_field(result, "rawMessages"),
-    skills: nested_array_field(result, "agentMemory", "skills"),
-    cases: nested_array_field(result, "agentMemory", "cases"),
-    request_id: exchange.envelope.request_id,
+    episodes: array_field(data, "episodes"),
+    profiles: array_field(data, "profiles"),
+    agent_cases: array_field(data, "agent_cases"),
+    agent_skills: array_field(data, "agent_skills"),
+    request_id,
   }
 }
 
 ///|
-/// `POST /mem/context` — the user's durable Profile, never a search.
-pub async fn Client::context(
+/// `POST /api/v2/memory/get` — list episodes or profiles chronologically.
+pub async fn Client::get(
   self : Client,
-  force_refresh~ : Bool,
-) -> ContextBundle raise ApiError {
-  let body : Json = if force_refresh {
-    { "forceRefresh": true }
-  } else {
-    Json::empty_object()
-  }
-  let exchange = self.request("/mem/context", body)
-  let result = exchange.envelope.result
-  let profile = match result {
-    Object(fields) =>
-      match fields.get("profile") {
-        Some(profile) => Some(profile)
-        None => None
-      }
-    _ => None
-  }
-  {
-    context: string_field(result, "context"),
-    profile,
-    memory_count: int_field(result, "memoryCount"),
-    request_id: exchange.envelope.request_id,
-  }
-}
-
-///|
-/// `POST /mem/personal` — plain user/assistant turns, which is the path that
-/// lands a stated fact in the profile.
-pub async fn Client::save_personal(
-  self : Client,
-  conversation_id~ : String,
-  messages~ : Array[Json],
-  flush~ : Bool,
-) -> (Json, String) raise ApiError {
-  let exchange = self.request("/mem/personal", {
-    "conversationId": Json(conversation_id),
-    "messages": Json::array(messages),
-    "flush": flush,
-  })
-  (exchange.envelope.result, exchange.envelope.request_id)
-}
-
-///|
-/// `POST /mem/agent-memory` — a trajectory, split into batches the gateway
-/// accepts. Only the last batch carries the caller's `flush`, so extraction sees
-/// the complete session rather than a prefix.
-///
-/// `batch_size` is ours to choose below the gateway's cap of 500: a batch of
-/// long turns is megabytes, and the gateway will not always finish it inside the
-/// request deadline. An importer that ships history passes something smaller and
-/// keeps its own cursor per batch.
-pub async fn Client::save_agent_memory(
-  self : Client,
-  conversation_id~ : String,
-  messages~ : Array[Json],
-  flush~ : Bool,
-  batch_size~ : Int32 = MaxMessagesPerRequest,
-) -> (Json, String) raise ApiError {
-  let size = if batch_size <= 0 { MaxMessagesPerRequest } else { batch_size }
-  let message_count = messages.length()
-  let batch_count = if message_count == 0 {
+  memory_type~ : String,
+  page~ : Int32 = 1,
+  page_size~ : Int32 = 20,
+  agent~ : Bool = false,
+) -> GetResult raise ApiError {
+  let safe_page = if page < 1 { 1 } else { page }
+  let safe_size = if page_size < 1 {
     1
+  } else if page_size > 100 {
+    100
   } else {
-    (message_count + size - 1) / size
+    page_size
   }
-  let mut last : Json = Json::null()
-  let mut last_request_id = ""
-  for batch in 0..<batch_count {
-    let start = batch * size
-    let end = (start + size).min(message_count)
-    let slice : Array[Json] = []
-    for index in start..<end {
-      slice.push(messages[index])
-    }
-    let is_last = batch + 1 == batch_count
-    let body : Json = {
-      "conversationId": Json(conversation_id),
-      "messages": Json::array(slice),
-      "flush": if is_last {
-        flush
-      } else {
-        false
-      },
-    }
-    let (result, request_id) = {
-      let exchange = self.request("/mem/agent-memory", body)
-      (exchange.envelope.result, exchange.envelope.request_id)
-    }
-    last = result
-    last_request_id = request_id
+  let payload : Map[String, Json] = Map([])
+  put_scope(payload, self.settings)
+  put_owner(payload, self.settings, agent)
+  payload["memory_type"] = Json(memory_type)
+  payload["page"] = Json(safe_page)
+  payload["page_size"] = Json(safe_size)
+  let (data, request_id) = self.request(
+    "/api/v2/memory/get",
+    Json::object(payload),
+    write=false,
+  )
+  {
+    total_count: int_field(data, "total_count"),
+    episodes: array_field(data, "episodes"),
+    profiles: array_field(data, "profiles"),
+    request_id,
   }
-  (last, last_request_id)
+}
+
+///|
+/// `POST /api/v2/memory/delete` — delete everything stored under `session_id`.
+/// With `owner=false`, covers both user memories and agent cases distilled from
+/// this session's trajectories. Returns `(count, request_id)`.
+pub async fn Client::delete_session(
+  self : Client,
+  session_id~ : String,
+  owner~ : Bool = true,
+) -> (Int32, String) raise ApiError {
+  let payload : Map[String, Json] = Map([])
+  put_scope(payload, self.settings)
+  payload["session_id"] = Json(session_id)
+  if owner {
+    put_owner(payload, self.settings, false)
+  }
+  let (data, request_id) = self.request(
+    "/api/v2/memory/delete",
+    Json::object(payload),
+    write=true,
+  )
+  (int_field(data, "count"), request_id)
+}
+
+///|
+/// `POST /api/v2/memory/delete_by_ids` — delete specific episodes by id, scoped
+/// to this user/app/project. Returns `(deleted_count, request_id)`.
+pub async fn Client::delete_by_ids(
+  self : Client,
+  memory_ids : Array[String],
+) -> (Int32, String) raise ApiError {
+  let payload : Map[String, Json] = Map([])
+  put_scope(payload, self.settings)
+  payload["memory_type"] = Json("episode")
+  payload["memory_ids"] = Json::array(memory_ids.map(id => Json(id)))
+  payload["user_id"] = Json(self.settings.user_id)
+  let (data, request_id) = self.request(
+    "/api/v2/memory/delete_by_ids",
+    Json::object(payload),
+    write=true,
+  )
+  (int_field(data, "deleted"), request_id)
 }

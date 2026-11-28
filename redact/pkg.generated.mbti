@@ -1,10 +1,20 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverMe-for-SeekMoon/redact"
+package "chaijie2018/EverOS-for-SeekMoon/redact"
+
+import {
+  "moonbitlang/core/json",
+}
 
 // Values
+pub fn find_secret(String) -> String?
+
+pub fn find_secret_in(@json.Json) -> String?
+
 pub fn mask(String) -> String
 
 pub fn mask_one(String) -> String
+
+pub fn refusal(String) -> String
 
 // Errors
 

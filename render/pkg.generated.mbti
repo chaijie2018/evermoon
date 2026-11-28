@@ -1,16 +1,29 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverMe-for-SeekMoon/render"
+package "chaijie2018/EverOS-for-SeekMoon/render"
 
 import {
-  "chaijie2018/EverMe-for-SeekMoon/api",
+  "chaijie2018/EverOS-for-SeekMoon/api",
+  "moonbitlang/core/json",
 }
 
 // Values
-pub fn empty_search_note(String) -> String
+pub fn fence(String, tag? : String) -> String
 
-pub fn profile_markdown(@api.ContextBundle) -> String
+pub fn format_case(@json.Json) -> String
 
-pub fn search_markdown(@api.SearchBundle) -> String
+pub fn format_episode(@json.Json) -> String
+
+pub fn format_profile(@json.Json) -> String
+
+pub fn format_skill(@json.Json) -> String
+
+pub fn fresh_tag() -> String
+
+pub fn render_experience(@api.SearchResult, String) -> String
+
+pub fn render_profiles(Array[@json.Json]) -> String
+
+pub fn render_search(@api.SearchResult) -> String
 
 // Errors
 
