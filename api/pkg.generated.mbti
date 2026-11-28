@@ -1,18 +1,27 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverMe-for-SeekMoon/api"
+package "chaijie2018/EverOS-for-SeekMoon/api"
 
 import {
+  "chaijie2018/EverOS-for-SeekMoon/config",
   "moonbitlang/core/json",
 }
 
 // Values
-pub const MaxMessagesPerRequest : Int32 = 500
+pub const MaxDeleteIds : Int32 = 50
+
+pub const MaxTrajectoryMessages : Int32 = 500
+
+pub const MinDeleteVersion : String = "1.6.0"
 
 pub const QueryMaxChars : Int32 = 1024
 
-pub const TopKDefault : Int32 = 10
+pub const ReadTimeoutMs : Int32 = 30_000
 
-pub const TopKMax : Int32 = 50
+pub const TopKDefault : Int32 = -1
+
+pub const TopKMax : Int32 = 100
+
+pub const WriteTimeoutMs : Int32 = 180_000
 
 pub fn array_field(@json.Json, String) -> Array[@json.Json]
 
@@ -30,17 +39,21 @@ pub fn hint_for(String) -> String
 
 pub fn int_field(@json.Json, String) -> Int32
 
-pub fn nested_array_field(@json.Json, String, String) -> Array[@json.Json]
-
-pub fn network_failure(String) -> Failure
+pub fn network_failure(String, base_url? : String) -> Failure
 
 pub fn normalize_top_k(Int32) -> Int32
 
+pub fn now_ms() -> Int64
+
+pub fn number_field(@json.Json, String) -> Double?
+
+pub fn object_field(@json.Json, String) -> @json.Json?
+
 pub fn string_field(@json.Json, String) -> String
 
-pub fn strings_field(@json.Json, String) -> Array[String]
-
 pub fn top_k_field(@json.Json, String) -> Int32
+
+pub fn write_timeout_failure(String, Int32) -> Failure
 
 // Errors
 pub(all) suberror ApiError {
@@ -48,63 +61,29 @@ pub(all) suberror ApiError {
 }
 
 // Types and methods
-pub(all) struct AgentInfo {
-  agent_id : String
-  agent_token : String
-  token_prefix : String
-  source_id : String
-}
-
 pub(all) struct Client {
-  base : String
-  token : String
-  timeout_ms : Int32
+  settings : @config.Settings
+  read_timeout_ms : Int32
+  write_timeout_ms : Int32
 }
-pub async fn Client::attempt(Self, String, @json.Json) -> Exchange raise ApiError
+pub async fn Client::add(Self, Array[@json.Json], session_id~ : String, sync? : Bool) -> (@json.Json, String) raise ApiError
+pub async fn Client::attempt(Self, String, @json.Json, write? : Bool) -> Exchange raise ApiError
 pub fn Client::base(Self) -> String
-pub async fn Client::context(Self, force_refresh~ : Bool) -> ContextBundle raise ApiError
-pub async fn Client::device_start(Self, platform~ : String, client_name~ : String, client_version~ : String, fingerprint~ : String) -> DeviceStart raise ApiError
-pub async fn Client::device_token(Self, String) -> DeviceToken raise ApiError
-pub async fn Client::disconnect_agent(Self, String) -> Unit raise ApiError
-pub async fn Client::list_agents(Self, platform~ : String, fingerprint~ : String) -> Array[@json.Json] raise ApiError
-pub async fn Client::login(Self, String) -> LoginInfo raise ApiError
-pub fn Client::new(base~ : String) -> Self
-pub async fn Client::register_agent(Self, platform~ : String, name~ : String, client_version~ : String, fingerprint~ : String) -> AgentInfo raise ApiError
-pub async fn Client::request(Self, String, @json.Json) -> Exchange raise ApiError
-pub async fn Client::save_agent_memory(Self, conversation_id~ : String, messages~ : Array[@json.Json], flush~ : Bool, batch_size? : Int32) -> (@json.Json, String) raise ApiError
-pub async fn Client::save_personal(Self, conversation_id~ : String, messages~ : Array[@json.Json], flush~ : Bool) -> (@json.Json, String) raise ApiError
-pub async fn Client::search(Self, query~ : String, top_k~ : Int32) -> SearchBundle raise ApiError
-pub fn Client::with_timeout(Self, Int32) -> Self
-pub fn Client::with_token(Self, String) -> Self
-
-pub(all) struct ContextBundle {
-  context : String
-  profile : @json.Json?
-  memory_count : Int32
-  request_id : String
-}
-
-pub(all) struct DeviceStart {
-  device_code : String
-  user_code : String
-  verification_url : String
-  expires_in : Int32
-  interval : Int32
-}
-
-pub(all) struct DeviceToken {
-  status : String
-  api_key : String
-  agent_token : String
-  agent_id : String
-  interval : Int32
-}
+pub async fn Client::delete_by_ids(Self, Array[String]) -> (Int32, String) raise ApiError
+pub async fn Client::delete_session(Self, session_id~ : String, owner? : Bool) -> (Int32, String) raise ApiError
+pub async fn Client::flush(Self, session_id~ : String) -> (@json.Json, String) raise ApiError
+pub async fn Client::get(Self, memory_type~ : String, page? : Int32, page_size? : Int32, agent? : Bool) -> GetResult raise ApiError
+pub fn Client::new(@config.Settings) -> Self
+pub async fn Client::request(Self, String, @json.Json, write? : Bool) -> (@json.Json, String) raise ApiError
+pub async fn Client::search(Self, query~ : String, top_k? : Int32, method_? : String, include_profile? : Bool, agent? : Bool) -> SearchResult raise ApiError
+pub fn Client::with_write_timeout(Self, Int32) -> Self
 
 pub(all) struct Envelope {
-  status : Int32
-  error : String
   request_id : String
-  result : @json.Json
+  data : @json.Json
+  has_error : Bool
+  error_code : String
+  error_message : String
 }
 pub fn Envelope::is_ok(Self) -> Bool
 
@@ -118,24 +97,22 @@ pub(all) struct Failure {
   message : String
   hint : String
   http_status : Int32
-  code : Int32
+  code : String
   request_id : String
 }
 
-pub(all) struct LoginInfo {
-  valid : Bool
-  account_id : String
-  email : String
-  api_key_prefix : String
-  scopes : Array[String]
+pub(all) struct GetResult {
+  total_count : Int32
+  episodes : Array[@json.Json]
+  profiles : Array[@json.Json]
+  request_id : String
 }
 
-pub(all) struct SearchBundle {
-  memories : Array[@json.Json]
+pub(all) struct SearchResult {
+  episodes : Array[@json.Json]
   profiles : Array[@json.Json]
-  raw_messages : Array[@json.Json]
-  skills : Array[@json.Json]
-  cases : Array[@json.Json]
+  agent_cases : Array[@json.Json]
+  agent_skills : Array[@json.Json]
   request_id : String
 }
 

@@ -1,54 +1,88 @@
-// Token redaction is a public contract of EverMe, so it gets the strictest
-// tests: a full credential must never survive, and a short prefix — which
-// support output is allowed to show — must never be mangled.
-
 ///|
-test "a full emk token is truncated to its prefix" {
-  assert_eq(
-    @redact.mask("emk_507d1234567890abcdef1234567890ab"),
-    "emk_507d_REDACTED",
+test "mask redacts sk-, emk_, evt_, and Bearer tokens while sparing short/prose forms" {
+  let sk = "sk-" + "abc1234567890xyz999"
+  inspect(@redact.mask("key=" + sk), content="key=sk-abc12_REDACTED")
+  inspect(@redact.mask("emk_507dabcdef123456"), content="emk_507d_REDACTED")
+  inspect(@redact.mask("evt_1234567890abcdef"), content="evt_1234_REDACTED")
+  // Short prefixes and CSS names pass through untouched.
+  inspect(
+    @redact.mask("sk-loading-spinner-wrapper evt_id emk_507d"),
+    content="sk-loading-spinner-wrapper evt_id emk_507d",
+  )
+  // Bearer header masked.
+  inspect(
+    @redact.mask("Authorization: Bearer abcdefghij1234567890klmn"),
+    content="Authorization: Bearer abcdef_REDACTED",
   )
 }
 
 ///|
-test "a full evt token is truncated to its prefix" {
+test "find_secret catches all 11 high-confidence credential classes" {
   assert_eq(
-    @redact.mask("Authorization: Bearer evt_abcd1234567890abcdef1234567890ab"),
-    "Authorization: Bearer evt_abcd_REDACTED",
+    @redact.find_secret("use sk-1234567890abcdefg here"),
+    Some("API key"),
   )
-}
-
-///|
-test "a short prefix is left alone so support output stays readable" {
-  assert_eq(@redact.mask("emk_507d"), "emk_507d")
-  assert_eq(@redact.mask("evt_ab"), "evt_ab")
-}
-
-///|
-test "several tokens in one message are all masked" {
+  assert_eq(@redact.find_secret("sk-loading-spinner-wrapper"), None)
   assert_eq(
-    @redact.mask(
-      "a emk_11112222333344445555666677778888 b evt_99990000111122223333444455556666 c",
+    @redact.find_secret("key sk_live_1234567890abcdef"),
+    Some("Stripe key"),
+  )
+  assert_eq(
+    @redact.find_secret("aws AKIAIOSFODNN7EXAMPLE"),
+    Some("AWS access key"),
+  )
+  assert_eq(
+    @redact.find_secret("ghp_1234567890abcdefghij"),
+    Some("GitHub token"),
+  )
+  assert_eq(@redact.find_secret("xoxb-1234567890-abcdef"), Some("Slack token"))
+  assert_eq(
+    @redact.find_secret("AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGqeQE"),
+    Some("Google API key"),
+  )
+  assert_eq(
+    @redact.find_secret("-----BEGIN RSA PRIVATE KEY-----"),
+    Some("private key"),
+  )
+  assert_eq(
+    @redact.find_secret(
+      "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3In0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
     ),
-    "a emk_1111_REDACTED b evt_9999_REDACTED c",
+    Some("JWT"),
   )
-}
-
-///|
-test "text without credentials is unchanged" {
-  let text = "HTTP 500 upstream: requestId=req_1 (no secrets here)"
-  assert_eq(@redact.mask(text), text)
-}
-
-///|
-test "a token at the very end of the text is masked" {
   assert_eq(
-    @redact.mask("failed for emk_aaaabbbbccccddddeeeeffff00001111"),
-    "failed for emk_aaaa_REDACTED",
+    @redact.find_secret("Bearer abcdefghij1234567890"),
+    Some("bearer token"),
+  )
+  assert_eq(
+    @redact.find_secret("postgres://admin:s3cr3tPass@db.internal:5432/app"),
+    Some("URL with embedded password"),
+  )
+  assert_eq(@redact.find_secret("http://localhost:5173/@vite/client"), None)
+  assert_eq(
+    @redact.find_secret("password=hunter2x99"),
+    Some("secret assignment"),
+  )
+  // References and env vars must pass so users can store references.
+  assert_eq(@redact.find_secret("password: the one in 1Password"), None)
+  assert_eq(
+    @redact.find_secret("password=$DB_PASSWORD secret_name=prod-db-12345"),
+    None,
   )
 }
 
 ///|
-test "an empty secret renders as empty" {
-  assert_eq(@redact.mask_one(""), "")
+test "find_secret_in catches nested JSON object assignments and tool-call args" {
+  let payload : Json = {
+    "role": "assistant",
+    "tool_calls": [
+      { "id": "c1", "name": "http", "arguments": { "api_key": "abc12345def" } },
+    ],
+  }
+  assert_eq(@redact.find_secret_in(payload), Some("secret assignment"))
+  let safe : Json = {
+    "role": "user",
+    "content": "I prefer concise Chinese replies.",
+  }
+  assert_eq(@redact.find_secret_in(safe), None)
 }
