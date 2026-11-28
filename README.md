@@ -33,7 +33,8 @@ moon run --release cmd/everme-seekmoon -- auth login     # or: auth adopt-evercl
 # 2. put the skill where SeekMoon reads skills (see "Publish" for how to build it)
 #    e.g. ~/.openseek/skills/everme-seekmoon/ with SKILL.md and mcp.json
 
-# 3. (optional) bring earlier conversations in
+# 3. (optional) bring earlier conversations in — preview with --dry-run first
+moon run --release cmd/everme-seekmoon -- import sessions --dry-run
 moon run --release cmd/everme-seekmoon -- import sessions
 
 # 4. check
@@ -86,9 +87,9 @@ Reopen the workspace in SeekMoon afterwards and ask "what do you remember about 
 | `auth adopt-evercli` | Reuse an evercli login on this machine (account key only, never its agent token) |
 | `auth register` | Bind this machine as an agent of the account; idempotent, and what `auth login` does on the way out |
 | `auth disconnect-agent --agent-id ID` | Retire an agent; drops the stored token when it is ours |
-| `doctor [--probe-platform]` | Credential, account, agent identity, and (with the flag) the platform label |
+| `doctor [--probe-platform]` | Credential, account, agent identity, local import cursor status, and (with the flag) the platform label |
 | `mcp serve` / `mcp test` | The stdio server / a self-check with one real `mem_context` |
-| `import sessions` | Incremental import of `~/.openseek/sessions/*/*.jsonl` |
+| `import sessions` | Incremental import from the workspace `.openseek/sessions` (falling back to `~/.openseek/sessions`); supports `--dry-run`, `--since-days`, `--limit`, `--batch`, `--store`, `--idle-seconds` |
 
 `--format json` switches stdout to `{"ok":…}` / `{"ok":false,"error":{…}}` envelopes
 with the same `error.type` taxonomy and exit codes as upstream.
@@ -115,6 +116,16 @@ eight characters).
 - The managed backend validates `platform` against its own list; `seekmoon` is not in
   it, so this CLI registers as `evercli` (override with `--platform`).
 - Memory writes are at-least-once: an import interrupted mid-batch can repeat that
-  batch. The per-batch cursor keeps everything else from being re-sent.
+  batch. The per-batch cursor keeps everything else from being re-sent. Run
+  `import sessions` from a terminal when first adopting EverMe or when older chats
+  are missing from recall.
+- An import never takes a turn that is still being written. The cursor stops at the
+  last `terminal` of the log, so a chat whose `.jsonl` is being appended right now
+  can be imported mid-conversation: its open turn is left out (and reported) and
+  the next run picks it up whole. `--idle-seconds N` takes it once the log has been
+  quiet for N seconds, for sessions nobody is coming back to.
+- Summaries written by context compaction are not sent: the events they cover are.
+  Compaction keeps the whole history in one summary, and a memory engine wants the
+  detail, so the summary and the events it replaces never travel together.
 
 Licensed under [Apache-2.0](LICENSE).

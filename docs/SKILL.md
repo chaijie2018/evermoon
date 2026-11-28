@@ -53,10 +53,28 @@ Rules that keep recall useful:
   memories. Never quote them as established facts.
 - If the answer is already in this conversation or in the workspace, prefer it.
 
+## When memory looks empty
+
+If the user insists something was discussed before and `mem_search` returns
+nothing, the local session history may never have been imported. Say what you
+found and give the user the terminal command to run (preview first):
+
+```bash
+moonx chaijie2018/EverMe-for-SeekMoon/cmd/everme-seekmoon@0.1.1 import sessions --dry-run
+moonx chaijie2018/EverMe-for-SeekMoon/cmd/everme-seekmoon@0.1.1 import sessions
+```
+
+Do not run `import sessions` on your own mid-task: it writes its cursor at
+`~/.local/share/everme-seekmoon/import-state.json`, which may hit sandbox write
+limits, and it imports every completed turn of the conversation you are in,
+which may duplicate what `mem_save_turn` already saved. (The turn still being
+written is left out, so an import never splits it.)
+
 ## When to save
 
-The user states something durable about themselves — a preference, habit,
-trait, long-term goal, or decision — save it immediately, without being asked:
+The user explicitly states a durable preference, convention, or decision
+("remember that…", "from now on…", "we decided…", "never do…") — save it
+immediately with `mem_save_fact`, without being asked:
 
 ```mbtx
 async fn main {
