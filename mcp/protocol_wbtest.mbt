@@ -1,306 +1,214 @@
-// The method table, exercised as a pure function: every arm of `decide` is
-// checked here, which is what keeps the protocol layer trustworthy without a
-// backend, a subprocess, or a network.
-
 ///|
-/// The decision for one request.
-fn decision_for(verb : String, params : Json) -> Decision {
-  decide({ "jsonrpc": "2.0", "id": 1, "method": Json(verb), "params": params })
-}
-
-///|
-/// The result of a request the server can answer alone.
-fn answer_for(verb : String, params : Json) -> Json raise {
-  match decision_for(verb, params) {
-    Answer(result~, ..) => result
-    _ => fail("expected an immediate answer for \{verb}")
+test "initialize echoes protocolVersion and advertises everos-seekmoon with instructions" {
+  let req : Json = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": { "protocolVersion": "2025-03-26" },
+  }
+  match decide(req) {
+    Answer(id~, result~) => {
+      assert_eq(id, Json::number(1.0))
+      inspect(text_field(result, "protocolVersion"), content="2025-03-26")
+      inspect(
+        text_field(field(result, "serverInfo"), "name"),
+        content="everos-seekmoon",
+      )
+      inspect(
+        text_field(result, "instructions").contains("BEGIN STORED MEMORY"),
+        content="true",
+      )
+    }
+    _ => fail("expected Answer")
   }
 }
 
 ///|
-test "tools/list advertises the four memory tools" {
-  let result = answer_for("tools/list", Json::empty_object())
-  assert_eq(tool_names(), [
-    "mem_context", "mem_search", "mem_save_fact", "mem_save_turn",
-  ])
-  assert_eq(@api.array_field(result, "tools").length(), 4)
-}
-
-///|
-test "resources/list and the template list name the documented URIs" {
-  let listed = answer_for("resources/list", Json::empty_object())
-  let resources = @api.array_field(listed, "resources")
-  assert_eq(resources.length(), 1)
-  assert_eq(@api.string_field(resources[0], "uri"), "mem://profile")
-  let templates = answer_for("resources/templates/list", Json::empty_object())
-  let template = @api.array_field(templates, "resourceTemplates")[0]
-  assert_eq(
-    @api.string_field(template, "uriTemplate"),
-    "mem://search?q={query}&topK={topK}",
-  )
-}
-
-///|
-test "initialize echoes the client's protocol version and carries instructions" {
-  let result = answer_for("initialize", { "protocolVersion": "2025-06-18" })
-  assert_eq(@api.string_field(result, "protocolVersion"), "2025-06-18")
-  assert_true(@api.string_field(result, "instructions").contains("mem_context"))
-}
-
-///|
-test "an unversioned initialize falls back to a legacy version" {
-  let result = answer_for("initialize", Json::empty_object())
-  assert_eq(@api.string_field(result, "protocolVersion"), "2024-11-05")
-}
-
-///|
-test "server/discover is method-not-found, so a modern client falls back" {
-  match decision_for("server/discover", Json::empty_object()) {
-    Fail(code~, ..) => assert_eq(code, CodeMethodNotFound)
-    _ => fail("expected a method-not-found failure")
-  }
-}
-
-///|
-test "an unknown method is method-not-found too" {
-  match decision_for("mcp/nonsense", Json::empty_object()) {
-    Fail(code~, ..) => assert_eq(code, CodeMethodNotFound)
-    _ => fail("expected a method-not-found failure")
-  }
-}
-
-///|
-test "a notification and a stray response need no answer" {
-  assert_true(
-    decide({ "jsonrpc": "2.0", "method": "notifications/initialized" })
-    is Nothing,
-  )
-  assert_true(
-    decide({ "jsonrpc": "2.0", "id": 7, "result": Json::null() }) is Nothing,
-  )
-}
-
-///|
-test "ping is answered inline" {
-  let result = answer_for("ping", Json::empty_object())
-  assert_true(result is Object(fields) && fields.is_empty())
-}
-
-///|
-test "mem_search without a query is a tool error, never a backend call" {
-  match
-    decision_for("tools/call", {
-      "name": "mem_search",
-      "arguments": Json::empty_object(),
-    }) {
+test "tools/list exposes all 8 official EverOS tools with titles and annotations" {
+  let req : Json = { "jsonrpc": "2.0", "id": 2, "method": "tools/list" }
+  match decide(req) {
     Answer(result~, ..) => {
-      assert_true(@api.bool_field(result, "isError"))
-      assert_true(content_text(result).contains("non-empty `query`"))
-    }
-    _ => fail("expected an immediate tool error")
-  }
-}
-
-///|
-test "mem_search clamps its query and its topK" {
-  let long_query = String::make(2000, 'x')
-  match
-    decision_for("tools/call", {
-      "name": "mem_search",
-      "arguments": { "query": Json(long_query), "topK": 999 },
-    }) {
-    Perform(action~, as_tool~, ..) => {
-      assert_true(as_tool)
-      match action {
-        Search(query~, top_k~) => {
-          assert_eq(top_k, @api.TopKMax)
-          assert_eq(query.length(), @api.QueryMaxChars)
-        }
-        _ => fail("expected a search action")
+      let tools = array_field(result, "tools")
+      inspect(tools.length(), content="8")
+      let names = tools.map(t => text_field(t, "name")).join(",")
+      inspect(
+        names,
+        content="search_memory,add_memory,get_profile,list_memories,delete_session,delete_memories,record_trajectory,recall_agent_experience",
+      )
+      // Every tool has a title and openWorldHint=false.
+      for t in tools {
+        inspect(!text_field(t, "title").is_empty(), content="true")
+        let ann = field(t, "annotations")
+        inspect(bool_field(ann, "openWorldHint"), content="false")
       }
     }
-    _ => fail("expected a search")
+    _ => fail("expected Answer")
   }
 }
 
 ///|
-test "a non-positive topK falls back to the default" {
-  match
-    decision_for("tools/call", {
-      "name": "mem_search",
-      "arguments": { "query": "toml", "topK": 0 },
-    }) {
-    Perform(action~, ..) =>
-      match action {
-        Search(top_k~, ..) => assert_eq(top_k, @api.TopKDefault)
-        _ => fail("expected a search action")
-      }
-    _ => fail("expected a search")
+test "server/discover falls back with -32601" {
+  let req : Json = { "jsonrpc": "2.0", "id": 9, "method": "server/discover" }
+  match decide(req) {
+    Fail(code~, ..) => inspect(code, content="-32601")
+    _ => fail("expected Fail -32601")
   }
 }
 
 ///|
-test "mem_context defaults to the cached profile" {
-  match decision_for("tools/call", { "name": "mem_context" }) {
-    Perform(action~, ..) =>
-      match action {
-        Context(force_refresh~) => assert_false(force_refresh)
-        _ => fail("expected a context action")
-      }
-    _ => fail("expected a context action")
-  }
+test "strip_memory_id cleans labelled ids and preserves ids starting with id" {
+  inspect(strip_memory_id("[id 6af5] [2026-11-28]"), content="6af5")
+  inspect(strip_memory_id("ID:abc-123"), content="abc-123")
+  inspect(strip_memory_id("id_999"), content="id_999")
+  inspect(strip_memory_id("[raw-id]"), content="raw-id")
 }
 
 ///|
-test "mem_save_fact turns a fact into one user turn, flushed by default" {
-  match
-    decision_for("tools/call", {
-      "name": "mem_save_fact",
-      "arguments": { "fact": "Prefers tabs" },
-    }) {
-    Perform(action~, ..) =>
-      match action {
-        SaveFact(messages~, session_key~, flush~) => {
-          assert_eq(messages.length(), 1)
-          assert_eq(@api.string_field(messages[0], "role"), "user")
-          assert_eq(@api.string_field(messages[0], "content"), "Prefers tabs")
-          assert_eq(session_key, "default")
-          assert_true(flush)
-        }
-        _ => fail("expected a save-fact action")
-      }
-    _ => fail("expected a save-fact action")
-  }
+test "normalize_tool_calls converts flat shorthand into EverOS v2 wire shape" {
+  let calls : Array[Json] = [
+    { "id": "c1", "name": "read_file", "arguments": { "path": "a.mbt" } },
+  ]
+  let normalized = normalize_tool_calls(calls)
+  inspect(normalized.length(), content="1")
+  let fn_obj = field(normalized[0], "function")
+  inspect(text_field(fn_obj, "name"), content="read_file")
+  inspect(text_field(fn_obj, "arguments"), content="{\"path\":\"a.mbt\"}")
 }
 
 ///|
-test "mem_save_fact refuses a tool turn and points at mem_save_turn" {
-  match
-    decision_for("tools/call", {
-      "name": "mem_save_fact",
-      "arguments": { "messages": [{ "role": "tool", "content": "result" }] },
-    }) {
-    Answer(result~, ..) => {
-      assert_true(@api.bool_field(result, "isError"))
-      assert_true(content_text(result).contains("use mem_save_turn"))
-    }
-    _ => fail("expected an immediate tool error")
-  }
-}
-
-///|
-test "mem_save_fact without fact or messages is a tool error" {
-  match decision_for("tools/call", { "name": "mem_save_fact" }) {
-    Answer(result~, ..) =>
-      assert_true(content_text(result).contains("either `fact`"))
-    _ => fail("expected an immediate tool error")
-  }
-}
-
-///|
-test "mem_save_turn accepts the single-turn shorthand" {
-  match
-    decision_for("tools/call", {
-      "name": "mem_save_turn",
-      "arguments": { "role": "assistant", "text": "done" },
-    }) {
-    Perform(action~, ..) =>
-      match action {
-        SaveTurn(messages~, ..) => {
-          assert_eq(messages.length(), 1)
-          assert_eq(@api.string_field(messages[0], "role"), "assistant")
-        }
-        _ => fail("expected a save-turn action")
-      }
-    _ => fail("expected a save-turn action")
-  }
-}
-
-///|
-test "mem_save_turn keeps tool results and their call ids" {
-  match
-    decision_for("tools/call", {
-      "name": "mem_save_turn",
+test "decide routes all 8 tools and mem:// resources accurately" {
+  let call_search : Json = {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "name": "search_memory",
       "arguments": {
-        "messages": [
-          { "role": "user", "content": "q" },
-          { "role": "toolResult", "toolCallId": "call_1", "content": "r" },
-        ],
+        "query": "wasm target",
+        "top_k": 5,
+        "include_profile": true,
       },
-    }) {
-    Perform(action~, ..) =>
-      match action {
-        SaveTurn(messages~, ..) => {
-          assert_eq(messages.length(), 2)
-          assert_eq(@api.string_field(messages[1], "role"), "tool")
-          assert_eq(@api.string_field(messages[1], "toolCallId"), "call_1")
-        }
-        _ => fail("expected a save-turn action")
-      }
-    _ => fail("expected a save-turn action")
+    },
   }
-}
-
-///|
-test "an unknown tool is a tool error naming it" {
-  match decision_for("tools/call", { "name": "mem_forget" }) {
-    Answer(result~, ..) =>
-      assert_true(content_text(result).contains("unknown tool: mem_forget"))
-    _ => fail("expected an immediate tool error")
-  }
-}
-
-///|
-test "mem://profile reads the profile as a resource, not a tool" {
-  match decision_for("resources/read", { "uri": "mem://profile" }) {
-    Perform(action~, as_tool~, ..) => {
-      assert_false(as_tool)
-      assert_true(action is Profile)
+  match decide(call_search) {
+    Perform(
+      action=SearchMemory(query~, top_k~, include_profile~),
+      as_tool=true,
+      ..
+    ) => {
+      inspect(query, content="wasm target")
+      inspect(top_k, content="5")
+      inspect(include_profile, content="true")
     }
-    _ => fail("expected a profile read")
+    _ => fail("expected SearchMemory")
+  }
+
+  let call_del : Json = {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "name": "delete_memories",
+      "arguments": { "memory_ids": ["[id a1] text", "a1", "b2"] },
+    },
+  }
+  match decide(call_del) {
+    Perform(action=DeleteMemories(memory_ids~), as_tool=true, ..) =>
+      inspect(memory_ids.join(","), content="a1,b2")
+    _ => fail("expected DeleteMemories")
+  }
+
+  let read_res : Json = {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "resources/read",
+    "params": { "uri": "mem://search?q=moon+fmt&top_k=7" },
+  }
+  match decide(read_res) {
+    Perform(action=SearchResource(query~, top_k~), as_tool=false, ..) => {
+      inspect(query, content="moon fmt")
+      inspect(top_k, content="7")
+    }
+    _ => fail("expected SearchResource")
   }
 }
 
 ///|
-test "mem://search decodes a percent-encoded query and accepts top_k" {
+async test "execute blocks credentials in add_memory and record_trajectory before network" {
+  let settings = @config.Settings::build(
+    stored_base_url="http://127.0.0.1:9",
+    stored_user_id="alice",
+  )
+  let conv = Conversation::new(@api.Client::new(settings))
+  conv.note("prior save failed")
+  let res = execute(
+    AddMemory(
+      user_message="my key is sk-1234567890abcdefg",
+      assistant_message="",
+      wait=false,
+    ),
+    conv,
+  )
+  match res {
+    Ok(json) => {
+      let text = content_text(json)
+      inspect(text.contains("Blocked:"), content="true")
+      inspect(text.contains("API key"), content="true")
+      inspect(text.contains("prior save failed"), content="true")
+    }
+    Err(e) => fail("unexpected Err: \{e}")
+  }
+}
+
+///|
+async test "execute validates empty inputs before hitting network" {
+  let settings = @config.Settings::build(
+    stored_base_url="http://127.0.0.1:9",
+    stored_user_id="alice",
+  )
+  let conv = Conversation::new(@api.Client::new(settings))
+
   match
-    decision_for("resources/read", {
-      "uri": "mem://search?q=TOML%20%E8%A7%A3%E6%9E%90&top_k=3",
-    }) {
-    Perform(action~, ..) =>
-      match action {
-        SearchResource(query~, top_k~) => {
-          assert_eq(query, "TOML 解析")
-          assert_eq(top_k, 3)
-        }
-        _ => fail("expected a search action")
-      }
-    _ => fail("expected a search action")
+    execute(SearchMemory(query="   ", top_k=-1, include_profile=false), conv) {
+    Ok(json) =>
+      inspect(
+        content_text(json).contains("query must be non-empty"),
+        content="true",
+      )
+    Err(e) => fail("unexpected Err: \{e}")
   }
-}
 
-///|
-test "a search URI without q is invalid params, not an empty search" {
-  match decision_for("resources/read", { "uri": "mem://search?topK=3" }) {
-    Fail(code~, ..) => assert_eq(code, CodeInvalidParams)
-    _ => fail("expected an invalid-params failure")
+  match
+    execute(AddMemory(user_message="", assistant_message="", wait=false), conv) {
+    Ok(json) =>
+      inspect(
+        content_text(json).contains("provide user_message"),
+        content="true",
+      )
+    Err(e) => fail("unexpected Err: \{e}")
   }
-}
 
-///|
-test "an unknown resource uri is invalid params, with what is supported" {
-  match decision_for("resources/read", { "uri": "mem://everything" }) {
-    Fail(code~, message~, ..) => {
-      assert_eq(code, CodeInvalidParams)
-      assert_true(message.contains("unknown resource uri"))
-    }
-    _ => fail("expected an invalid-params failure")
+  match execute(DeleteMemories(memory_ids=[]), conv) {
+    Ok(json) =>
+      inspect(
+        content_text(json).contains("pass the ids of the memories"),
+        content="true",
+      )
+    Err(e) => fail("unexpected Err: \{e}")
   }
-}
 
-///|
-test "percent decoding handles + and multi-byte text" {
-  assert_eq(percent_decode("a+b"), "a b")
-  assert_eq(percent_decode("%E8%A7%A3"), "解")
-  assert_eq(percent_decode("plain"), "plain")
+  match execute(RecordTrajectory(messages=[]), conv) {
+    Ok(json) =>
+      inspect(
+        content_text(json).contains("non-empty trajectory"),
+        content="true",
+      )
+    Err(e) => fail("unexpected Err: \{e}")
+  }
+
+  match execute(RecallExperience(task=" ", kind="both", top_k=-1), conv) {
+    Ok(json) =>
+      inspect(content_text(json).contains("task must describe"), content="true")
+    Err(e) => fail("unexpected Err: \{e}")
+  }
 }

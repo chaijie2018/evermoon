@@ -1,12 +1,16 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverMe-for-SeekMoon/mcp"
+package "chaijie2018/EverOS-for-SeekMoon/mcp"
 
 import {
-  "chaijie2018/EverMe-for-SeekMoon/api",
+  "chaijie2018/EverOS-for-SeekMoon/api",
+  "chaijie2018/EverOS-for-SeekMoon/config",
+  "moonbitlang/core/async",
   "moonbitlang/core/json",
 }
 
 // Values
+pub const AssistantSenderName : String = "Assistant"
+
 pub const CodeInternal : Int32 = -32603
 
 pub const CodeInvalidParams : Int32 = -32602
@@ -15,9 +19,17 @@ pub const CodeMethodNotFound : Int32 = -32601
 
 pub const CodeParseError : Int32 = -32700
 
+pub const UserSenderName : String = "User"
+
 pub fn array_field(@json.Json, String) -> Array[@json.Json]
 
 pub fn bool_field(@json.Json, String) -> Bool
+
+pub fn build_add_messages(String, String, @config.Settings, Int64) -> Array[@json.Json]
+
+pub fn build_trajectory_messages(Array[@json.Json], @config.Settings, Int64) -> Result[Array[@json.Json], String]
+
+pub fn clean_memory_ids(Array[@json.Json]) -> Array[String]
 
 pub fn content_text(@json.Json) -> String
 
@@ -27,17 +39,15 @@ pub fn describe_decision(@json.Json) -> String
 
 pub fn error_reply(@json.Json, Int32, String) -> @json.Json
 
-pub async fn execute(Action, @api.Client) -> Result[@json.Json, String]
+pub async fn execute(Action, Conversation, group? : @async.TaskGroup?) -> Result[@json.Json, String]
 
 pub fn field(@json.Json, String) -> @json.Json
 
-pub fn flush_field(@json.Json) -> Bool
-
 pub fn instructions() -> String
 
-pub fn messages_arg(@json.Json) -> Array[@json.Json]
+pub fn int_field_or(@json.Json, String, Int32) -> Int32
 
-pub fn normalize_messages(Array[@json.Json], allow_tools~ : Bool) -> Result[Array[@json.Json], String]
+pub fn normalize_tool_calls(Array[@json.Json]) -> Array[@json.Json]
 
 pub fn parse_error_reply(String) -> @json.Json
 
@@ -53,15 +63,11 @@ pub fn reply(@json.Json, @json.Json) -> @json.Json
 
 pub fn resource_text(String, String) -> @json.Json
 
-pub fn save_report(@json.Json, String, Bool) -> String
-
 pub fn search_template() -> @json.Json
 
 pub async fn serve(@api.Client) -> Unit
 
-pub fn session_key(@json.Json) -> String
-
-pub fn single_turn(@json.Json) -> Array[@json.Json]
+pub fn strip_memory_id(String) -> String
 
 pub fn text_field(@json.Json, String) -> String
 
@@ -77,13 +83,37 @@ pub fn tool_text(String) -> @json.Json
 
 // Types and methods
 pub(all) enum Action {
-  Context(force_refresh~ : Bool)
-  Search(query~ : String, top_k~ : Int32)
-  SaveFact(messages~ : Array[@json.Json], session_key~ : String, flush~ : Bool)
-  SaveTurn(messages~ : Array[@json.Json], session_key~ : String, flush~ : Bool)
-  Profile
+  SearchMemory(query~ : String, top_k~ : Int32, include_profile~ : Bool)
+  AddMemory(user_message~ : String, assistant_message~ : String, wait~ : Bool)
+  GetProfile
+  ListMemories(memory_type~ : String, page~ : Int32, page_size~ : Int32)
+  DeleteSession
+  DeleteMemories(memory_ids~ : Array[String])
+  RecordTrajectory(messages~ : Array[@json.Json])
+  RecallExperience(task~ : String, kind~ : String, top_k~ : Int32)
+  ProfileResource
   SearchResource(query~ : String, top_k~ : Int32)
 }
+
+pub(all) struct Conversation {
+  client : @api.Client
+  session_id : String
+  notices : Array[String]
+  lock : @async.Mutex
+  mut unflushed : Bool
+  mut pending_count : Int32
+  pending_tasks : Array[@async.Task[Unit]]
+  mut last_trajectory_ms : Int64
+}
+pub async fn Conversation::delete_all(Self) -> Int32 raise @api.ApiError
+pub async fn Conversation::drain(Self, timeout_ms? : Int32) -> Unit noraise
+pub fn Conversation::new(@api.Client) -> Self
+pub fn Conversation::note(Self, String) -> Unit
+pub fn Conversation::reply(Self, String) -> String
+pub fn Conversation::saturated(Self) -> Bool
+pub fn Conversation::spawn_store(Self, @async.TaskGroup, Array[@json.Json], label~ : String) -> Unit
+pub async fn Conversation::store(Self, Array[@json.Json]) -> String raise @api.ApiError
+pub async fn Conversation::store_in_background(Self, Array[@json.Json], label~ : String) -> Unit
 
 pub(all) enum Decision {
   Nothing
