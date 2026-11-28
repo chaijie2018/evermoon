@@ -133,7 +133,13 @@ fn root_command() -> @argparse.Command {
                 "batch",
                 long="batch",
                 default_values=[""],
-                about="Turns per request (default 100; the gateway caps a request at 500).",
+                about="Steps per request (default 100; the gateway caps a request at 500). A batch never stops between a tool call and its result.",
+              ),
+              @argparse.OptionArg(
+                "idle-seconds",
+                long="idle-seconds",
+                default_values=[""],
+                about="Also import a turn that is still being written once its log has been this quiet (default 0: never).",
               ),
             ],
             flags=[

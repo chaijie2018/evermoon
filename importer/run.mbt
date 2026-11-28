@@ -3,6 +3,13 @@
 // The cursor is what makes this safe to run repeatedly: it records, per session,
 // the next sequence to send, so a second run imports only what was appended since.
 // A session that was rewritten shorter simply has nothing new.
+//
+// The cursor never passes the last `terminal` of a session. A turn with no
+// `terminal` yet is still being written — SeekMoon appends to that file while
+// the agent works — and importing it would split one turn across two runs, so
+// its steps wait. `idle_seconds` is the one way to take them anyway, for a
+// session nobody is going to come back to. See `session.mbt` for what a turn
+// is and why `terminal` carries content.
 
 ///|
 /// What to import, and from where.
@@ -21,13 +28,17 @@ pub(all) struct ImportOptions {
   batch_size : Int32
   /// Count only.
   dry_run : Bool
+  /// Take a turn that is still being written once its file has been quiet for
+  /// this many seconds. 0 (the default) never does: the turn is imported by a
+  /// later run, whole.
+  idle_seconds : Int32
 }
 
 ///|
 /// One session's outcome.
 pub(all) struct SessionReport {
   id : String
-  turns : Int32
+  steps : Int32
   state : String
 }
 
@@ -37,8 +48,10 @@ pub(all) struct ImportReport {
   store : String
   sessions : Array[SessionReport]
   imported_sessions : Int32
-  imported_turns : Int32
+  imported_steps : Int32
   batches : Int32
+  /// Sessions whose last turn had not ended yet; its steps were left out.
+  active_sessions : Int32
 }
 
 ///|
@@ -128,6 +141,17 @@ async fn recently_modified(path : String, since_days : Int32) -> Bool {
 }
 
 ///|
+/// Whether `path` has not been written for at least `seconds`.
+async fn quiet_for(path : String, seconds : Int32) -> Bool {
+  if seconds <= 0 {
+    return false
+  }
+  let modified = @fs.mtime(path) catch { _ => return false }
+  let now : Int64 = @env.now().reinterpret_as_int64()
+  now - modified.msec() >= seconds.to_int64() * 1000
+}
+
+///|
 /// Import every session with something new. Returns what each session came to, so
 /// a dry run and a real run read the same.
 pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport {
@@ -135,45 +159,86 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
   let ids = @fs.readdir(options.store, sort=true) catch { _ => [] }
   let reports : Array[SessionReport] = []
   let mut imported_sessions = 0
-  let mut imported_turns = 0
+  let mut imported_steps = 0
   let mut batches = 0
+  let mut active_sessions = 0
   for id in ids {
     if options.limit > 0 && imported_sessions >= options.limit {
       break
     }
     guard log_of(options.store, id) is Some(path) else { continue }
     if !recently_modified(path, options.since_days) {
-      reports.push({ id, turns: 0, state: "skipped (not modified recently)", })
+      reports.push({ id, steps: 0, state: "skipped (not modified recently)", })
       continue
     }
     let text = @fs.read_text(path) catch {
       error => {
-        reports.push({ id, turns: 0, state: "skipped (unreadable: \{error})", })
+        reports.push({ id, steps: 0, state: "skipped (unreadable: \{error})", })
         continue
       }
     }
-    let turns = parse_turns(text)
+    let scan = scan_session(text)
+    // A turn with no `terminal` yet is still being written. Its steps wait for a
+    // later run, unless the file has been quiet long enough to call the writer
+    // gone.
+    let open_turn = scan.has_open_turn
+    let take_open_turn = open_turn && quiet_for(path, options.idle_seconds)
+    let mut steps = scan.steps
+    if take_open_turn {
+      let extended : Array[Turn] = []
+      for step in scan.steps {
+        extended.push(step)
+      }
+      for step in scan.tail {
+        extended.push(step)
+      }
+      steps = extended
+    }
+    if open_turn && !take_open_turn {
+      active_sessions = active_sessions + 1
+    }
     let cursor = state.get(id).unwrap_or(0)
-    let fresh = since(turns, cursor)
+    let fresh = since(steps, cursor)
     if fresh.is_empty() {
-      reports.push({ id, turns: 0, state: "up to date", })
+      let note = if open_turn && !take_open_turn {
+        "up to date (1 turn in progress)"
+      } else {
+        "up to date"
+      }
+      reports.push({ id, steps: 0, state: note, })
       continue
     }
     if options.dry_run {
-      reports.push({ id, turns: fresh.length(), state: "would import", })
+      let note = if open_turn && !take_open_turn {
+        "would import (1 turn in progress)"
+      } else {
+        "would import"
+      }
+      reports.push({ id, steps: fresh.length(), state: note, })
       imported_sessions = imported_sessions + 1
-      imported_turns = imported_turns + fresh.length()
+      imported_steps = imported_steps + fresh.length()
       continue
     }
     // One batch at a time, advancing the cursor after each: a long session makes
     // visible progress, and a failure at batch N keeps 1..N-1 imported.
     let mut index = 0
     while index < fresh.length() {
-      let end = (index + options.batch_size).min(fresh.length())
+      // Stop the batch at a step that closes a tool call and at a sequence no
+      // other step shares: a request never ends on an unanswered call, and a
+      // cursor never lands inside one record's steps.
+      let end = safe_cut(
+        fresh,
+        (index + options.batch_size).min(fresh.length()),
+      )
+      let chunk : Array[Turn] = []
       let messages : Array[Json] = []
       for position in index..<end {
+        chunk.push(fresh[position])
         messages.push(message_of(fresh[position]))
       }
+      // `flush` asks the backend to extract what it has. Only the last request
+      // of a run asks, and every message list ends on a turn boundary, so a
+      // turn still being written is never handed over half-done.
       let is_last = end == fresh.length()
       let saved = client.save_agent_memory(
         conversation_id=conversation_id(id),
@@ -184,7 +249,7 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
         @api.ApiError(failure) =>
           raise @api.ApiError({
             kind: failure.kind,
-            message: "importing \{id} failed at turn \{fresh[index].sequence}: \{failure.message}",
+            message: "importing \{id} failed at step \{fresh[index].sequence}: \{failure.message}",
             hint: failure.hint,
             http_status: failure.http_status,
             code: failure.code,
@@ -193,19 +258,25 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
       }
       ignore(saved)
       batches = batches + 1
-      state[id] = fresh[end - 1].sequence + 1
+      state[id] = next_cursor(chunk)
       save_state(options.state_file, state)
       index = end
     }
     imported_sessions = imported_sessions + 1
-    imported_turns = imported_turns + fresh.length()
-    reports.push({ id, turns: fresh.length(), state: "imported", })
+    imported_steps = imported_steps + fresh.length()
+    let note = if open_turn && !take_open_turn {
+      "imported (1 turn in progress)"
+    } else {
+      "imported"
+    }
+    reports.push({ id, steps: fresh.length(), state: note, })
   }
   {
     store: options.store,
     sessions: reports,
     imported_sessions,
-    imported_turns,
+    imported_steps,
     batches,
+    active_sessions,
   }
 }

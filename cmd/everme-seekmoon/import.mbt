@@ -82,6 +82,7 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
       size => size
     },
     dry_run,
+    idle_seconds: number_of(selected, "idle-seconds"),
   }
   // A dry run never touches the backend, so it must not demand a credential
   // either: it answers "what would this send?" even with only an emk stored.
@@ -96,18 +97,23 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
   text.write_string("everme-seekmoon import sessions\n")
   text.write_string("  store    \{store}\n")
   for session in report.sessions {
-    if session.turns > 0 {
+    if session.steps > 0 {
       text.write_string(
-        "  \{session.turns} turns  \{session.id}  — \{session.state}\n",
+        "  \{session.steps} steps  \{session.id}  — \{session.state}\n",
       )
     } else {
       text.write_string("           \{session.id}  — \{session.state}\n")
     }
   }
   text.write_string(
-    "\n\{if dry_run { "would import" } else { "imported" }} \{report.imported_sessions} session(s), \{report.imported_turns} turn(s)\{if dry_run { "" } else { " in \{report.batches} batch(es)" }}\n",
+    "\n\{if dry_run { "would import" } else { "imported" }} \{report.imported_sessions} session(s), \{report.imported_steps} step(s)\{if dry_run { "" } else { " in \{report.batches} batch(es)" }}\n",
   )
-  if !dry_run && report.imported_turns > 0 {
+  if report.active_sessions > 0 {
+    text.write_string(
+      "  \{report.active_sessions} session(s) left a turn unfinished, not imported (rerun after it ends, or pass --idle-seconds)\n",
+    )
+  }
+  if !dry_run && report.imported_steps > 0 {
     text.write_string(
       "Next: extraction runs in the background, so results appear over the next few minutes; `everme-seekmoon mcp test` shows the profile as it is now.\n",
     )
@@ -116,12 +122,13 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
     "store": Json(store),
     "dryRun": Json(dry_run),
     "importedSessions": Json(report.imported_sessions),
-    "importedTurns": Json(report.imported_turns),
+    "importedSteps": Json(report.imported_steps),
     "batches": Json(report.batches),
+    "activeSessions": Json(report.active_sessions),
     "sessions": Json(
       report.sessions.map(session => {
         "id": Json(session.id),
-        "turns": Json(session.turns),
+        "steps": Json(session.steps),
         "state": Json(session.state),
       }),
     ),

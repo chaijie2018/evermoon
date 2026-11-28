@@ -13,9 +13,13 @@ pub fn last_sequence(Array[Turn], Int32) -> Int32
 
 pub fn message_of(Turn) -> @json.Json
 
-pub fn parse_turns(String) -> Array[Turn]
+pub fn next_cursor(Array[Turn]) -> Int32
 
 pub async fn run(ImportOptions, @api.Client) -> ImportReport
+
+pub fn safe_cut(Array[Turn], Int32) -> Int32
+
+pub fn scan_session(String) -> SessionScan
 
 pub fn since(Array[Turn], Int32) -> Array[Turn]
 
@@ -29,20 +33,29 @@ pub(all) struct ImportOptions {
   limit : Int32
   batch_size : Int32
   dry_run : Bool
+  idle_seconds : Int32
 }
 
 pub(all) struct ImportReport {
   store : String
   sessions : Array[SessionReport]
   imported_sessions : Int32
-  imported_turns : Int32
+  imported_steps : Int32
   batches : Int32
+  active_sessions : Int32
 }
 
 pub(all) struct SessionReport {
   id : String
-  turns : Int32
+  steps : Int32
   state : String
+}
+
+pub(all) struct SessionScan {
+  steps : Array[Turn]
+  tail : Array[Turn]
+  safe_end : Int32
+  has_open_turn : Bool
 }
 
 pub(all) struct Turn {
