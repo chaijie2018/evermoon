@@ -28,7 +28,7 @@ fn dummy_settings() -> @config.Settings raise {
 
 ///|
 async test "doctor skips the import check when no session store exists" {
-  let dir = @fs.tmpdir(prefix="everos-seekmoon-doctor-")
+  let dir = @fs.tmpdir(prefix="evermoon-doctor-")
   defer @async.protect_from_cancel(() => purge_tree(dir))
   let (check, status) = import_cursor_check(
     dir + "/missing-sessions",
@@ -43,7 +43,7 @@ async test "doctor skips the import check when no session store exists" {
 
 ///|
 async test "doctor reports pending steps without failing when behind the cursor" {
-  let dir = @fs.tmpdir(prefix="everos-seekmoon-doctor-")
+  let dir = @fs.tmpdir(prefix="evermoon-doctor-")
   defer @async.protect_from_cancel(() => purge_tree(dir))
   let store = dir + "/sessions"
   let session_dir = store + "/s1"
@@ -67,7 +67,7 @@ async test "doctor reports pending steps without failing when behind the cursor"
   assert_eq(behind_status.pending_sessions, 1)
   assert_eq(behind_status.pending_steps, 2)
   assert_true(behind.detail.contains("1 session(s), 2 step(s) pending"))
-  assert_true(behind.detail.contains("everos-seekmoon import sessions"))
+  assert_true(behind.detail.contains("evermoon import sessions"))
 
   @fs.write_text(state_file, "{\"sessions\":{\"s1\":3}}")
   let (caught_up, caught_up_status) = import_cursor_check(
@@ -83,7 +83,7 @@ async test "doctor reports pending steps without failing when behind the cursor"
 
 ///|
 async test "doctor reports a turn still being written rather than pending work" {
-  let dir = @fs.tmpdir(prefix="everos-seekmoon-doctor-")
+  let dir = @fs.tmpdir(prefix="evermoon-doctor-")
   defer @async.protect_from_cancel(() => purge_tree(dir))
   let store = dir + "/sessions"
   let session_dir = store + "/s1"

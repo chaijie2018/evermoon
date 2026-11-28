@@ -1,13 +1,13 @@
 # EverOS-for-SeekMoon
 
-`everos-seekmoon` — a pure MoonBit CLI and MCP server that connects
+`evermoon` — a pure MoonBit CLI and MCP server that connects
 [SeekMoon](https://github.com/moonbitlang/openseek) to
 [EverOS](https://docs.evermind.ai/cloud/mcp) (**EverOS Memory API v2** —
 supporting both **EverOS Cloud** and **self-hosted open-source EverOS**).
 
 It is two things in one zero-dependency wasm/native binary:
 
-- **an MCP server** (`everos-seekmoon mcp serve`) over stdio implementing all
+- **an MCP server** (`evermoon mcp serve`) over stdio implementing all
   eight official [`everos-mcp`](https://github.com/EverMind-AI/EverOS-MCP) tools
   (`search_memory`, `add_memory`, `get_profile`, `list_memories`,
   `delete_session`, `delete_memories`, `record_trajectory`,
@@ -27,18 +27,18 @@ It is two things in one zero-dependency wasm/native binary:
 
 ```bash
 # Option A: EverOS Cloud (get a key at https://everos.evermind.ai/api-keys)
-moon run cmd/everos-seekmoon -- auth set-key --api-key sk-...
+moon run cmd/evermoon -- auth set-key --api-key sk-...
 
 # Option B: Self-hosted open-source EverOS (no API key required)
-moon run cmd/everos-seekmoon -- auth set-key --base-url http://127.0.0.1:8000
+moon run cmd/evermoon -- auth set-key --base-url http://127.0.0.1:8000
 
 # Optional: import existing SeekMoon sessions (preview first)
-moon run cmd/everos-seekmoon -- import sessions --dry-run
-moon run cmd/everos-seekmoon -- import sessions
+moon run cmd/evermoon -- import sessions --dry-run
+moon run cmd/evermoon -- import sessions
 
 # Verify config, API v2 connectivity, and MCP handshake
-moon run cmd/everos-seekmoon -- doctor
-moon run cmd/everos-seekmoon -- mcp test
+moon run cmd/evermoon -- doctor
+moon run cmd/evermoon -- mcp test
 ```
 
 ### Install into SeekMoon
@@ -46,7 +46,7 @@ moon run cmd/everos-seekmoon -- mcp test
 Generate a ready-to-use SeekMoon skill bundle (`SKILL.md` + `mcp.json` + `README.md`) directly into your SeekMoon skills folder:
 
 ```bash
-moon run tools/gen-skill -- --out ~/.openseek/skills/everos-seekmoon
+moon run tools/gen-skill -- --out ~/.openseek/skills/evermoon
 ```
 
 ### Runnable minimal example
@@ -60,7 +60,7 @@ bash examples/quickstart.sh
 Environment variables (`EVEROS_API_KEY`, `EVEROS_BASE_URL` / `EVER_OS_BASE_URL`,
 `EVEROS_USER_ID`, `EVEROS_APP_ID`, `EVEROS_PROJECT_ID`, `EVEROS_SESSION_ID`,
 `EVEROS_ASSISTANT_SENDER_ID`, `EVEROS_DEBUG`) always take precedence over
-`~/.local/share/everos-seekmoon/credentials.json`.
+`~/.local/share/evermoon/credentials.json`.
 
 ## Build targets
 
@@ -69,9 +69,9 @@ with zero Python/Node runtime dependencies. Native builds stay supported
 (`+native +wasm` in every package):
 
 ```bash
-moon build cmd/everos-seekmoon                  # wasm (default for moonx)
-moon run cmd/everos-seekmoon -- doctor          # wasm under moonrun
-moon build --target native cmd/everos-seekmoon  # optional native binary
+moon build cmd/evermoon                  # wasm (default for moonx)
+moon run cmd/evermoon -- doctor          # wasm under moonrun
+moon build --target native cmd/evermoon  # optional native binary
 ```
 
 ## Skill generation & publishing
@@ -102,8 +102,8 @@ See [docs/publish.md](docs/publish.md) for the release steps.
 
 | Path | Contents |
 |---|---|
-| `~/.local/share/everos-seekmoon/credentials.json` | `0600`: optional local `apiKey`, `baseUrl`, `userId`, `appId`, `projectId` |
-| `~/.local/share/everos-seekmoon/import-state.json` | Per-session incremental import cursor |
+| `~/.local/share/evermoon/credentials.json` | `0600`: optional local `apiKey`, `baseUrl`, `userId`, `appId`, `projectId` |
+| `~/.local/share/evermoon/import-state.json` | Per-session incremental import cursor |
 
 `mcp.json` never contains secrets or machine-specific paths.
 

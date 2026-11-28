@@ -51,7 +51,7 @@ async fn ready_client(m : @argparse.Matches) -> @api.Client {
   if settings.needs_api_key() {
     not_logged_in(
       "EVEROS_API_KEY is not set for \{settings.base_url}",
-      "get a key at https://everos.evermind.ai/api-keys and run `everos-seekmoon auth set-key --api-key <key>` (or set EVEROS_API_KEY; self-hosted EverOS needs no key via EVEROS_BASE_URL)",
+      "get a key at https://everos.evermind.ai/api-keys and run `evermoon auth set-key --api-key <key>` (or set EVEROS_API_KEY; self-hosted EverOS needs no key via EVEROS_BASE_URL)",
     )
   }
   @api.Client::new(settings)
@@ -78,7 +78,7 @@ fn[T] usage(message : String) -> T raise {
   raise @api.ApiError({
     kind: "invalid_args",
     message,
-    hint: "run `everos-seekmoon --help` for usage",
+    hint: "run `evermoon --help` for usage",
     http_status: 0,
     code: "",
     request_id: "",

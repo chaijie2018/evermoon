@@ -14,7 +14,7 @@ pub const WriteTimeoutMs : Int32 = 180_000
 
 ///|
 /// User-Agent sent on every request.
-const UserAgent : String = "everos-seekmoon/0.2.0 (seekmoon)"
+const UserAgent : String = "evermoon/0.2.0 (seekmoon)"
 
 ///|
 /// Unix time in milliseconds — the timestamp unit EverOS v2 requires.

@@ -1,5 +1,5 @@
 ///|
-test "initialize echoes protocolVersion and advertises everos-seekmoon with instructions" {
+test "initialize echoes protocolVersion and advertises evermoon with instructions" {
   let req : Json = {
     "jsonrpc": "2.0",
     "id": 1,
@@ -12,7 +12,7 @@ test "initialize echoes protocolVersion and advertises everos-seekmoon with inst
       inspect(text_field(result, "protocolVersion"), content="2025-03-26")
       inspect(
         text_field(field(result, "serverInfo"), "name"),
-        content="everos-seekmoon",
+        content="evermoon",
       )
       inspect(
         text_field(result, "instructions").contains("BEGIN STORED MEMORY"),

@@ -1,4 +1,4 @@
-// `everos-seekmoon mcp serve` & `mcp test`.
+// `evermoon mcp serve` & `mcp test`.
 
 ///|
 async fn mcp_command(m : @argparse.Matches) -> Int32 {
@@ -17,7 +17,7 @@ async fn mcp_serve(selected : @argparse.Matches) -> Int32 {
   let client = ready_client(selected)
   if client.settings.user_id == @config.DefaultUserId {
     write_stderr(
-      "everos-seekmoon: storing memories as user '\{client.settings.user_id}' (set EVEROS_USER_ID to separate people under one key)\n",
+      "evermoon: storing memories as user '\{client.settings.user_id}' (set EVEROS_USER_ID to separate people under one key)\n",
     )
   }
   @mcp.serve(client)
@@ -56,7 +56,7 @@ async fn mcp_test(selected : @argparse.Matches) -> Int32 {
   let cut = preview.length().min(400)
   let names = @mcp.tool_names()
   let text = StringBuilder()
-  text.write_string("everos-seekmoon mcp test\n")
+  text.write_string("evermoon mcp test\n")
   text.write_string("  base-url      \{client.base()}\n")
   text.write_string(
     "  initialize    → \{@mcp.describe_decision(initialize)}\n",

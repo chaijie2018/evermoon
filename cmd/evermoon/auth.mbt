@@ -1,4 +1,4 @@
-// `everos-seekmoon auth set-key / status / logout` — minimal 0600 local
+// `evermoon auth set-key / status / logout` — minimal 0600 local
 // credential and defaults store so `mcp.json` never carries plaintext keys.
 
 ///|
@@ -103,7 +103,7 @@ async fn auth_set_key(selected : @argparse.Matches) -> Int32 {
     true
   }
   let text = StringBuilder()
-  text.write_string("everos-seekmoon auth set-key\n")
+  text.write_string("evermoon auth set-key\n")
   text.write_string("  saved    \{cred_path} (0600)\n")
   text.write_string("  base-url \{effective.base_url}\n")
   text.write_string(
@@ -141,7 +141,7 @@ async fn auth_status(selected : @argparse.Matches) -> Int32 {
     @redact.mask_one(effective.api_key)
   }
   let text = StringBuilder()
-  text.write_string("everos-seekmoon auth status\n")
+  text.write_string("evermoon auth status\n")
   text.write_string("  store    \{cred_path}\n")
   text.write_string("  base-url \{effective.base_url}\n")
   text.write_string("  api-key  \{masked} (\{source})\n")
