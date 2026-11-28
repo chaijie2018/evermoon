@@ -1,5 +1,5 @@
 // What the CLI writes and the status it exits with. Two shapes, one for a
-// person and one for a script, exactly the EverMe public contract: results on
+// person and one for a script: results on stdout, diagnostics on stderr, an `ok`/`error`
 // stdout, diagnostics on stderr, an `ok`/`error` envelope under `--format
 // json`, and the same coarse exit codes `evercli` uses.
 

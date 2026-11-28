@@ -1,59 +1,47 @@
-// The API base is user input (flag or environment) that decides where
-// credentials get sent, so its normalization is worth pinning down: exactly
-// one `/api/v1`, no trailing slash, and a refusal for anything that is not an
-// http(s) URL.
-
 ///|
-test "a bare origin gains the api prefix" {
-  assert_eq(
-    @config.api_root("https://api.everme.evermind.ai"),
-    "https://api.everme.evermind.ai/api/v1",
+test "normalize_base_url strips trailing slashes and version suffixes" {
+  inspect(
+    @config.normalize_base_url("https://api.evermind.ai/"),
+    content="https://api.evermind.ai",
   )
-}
-
-///|
-test "a trailing slash is dropped before the prefix is added" {
-  assert_eq(
-    @config.api_root("https://api.everme.evermind.ai/"),
-    "https://api.everme.evermind.ai/api/v1",
+  inspect(
+    @config.normalize_base_url("https://api.evermind.ai/api/v2/"),
+    content="https://api.evermind.ai",
   )
-}
-
-///|
-test "an existing prefix is kept, not doubled" {
-  assert_eq(
-    @config.api_root("https://api.everme.evermind.ai/api/v1"),
-    "https://api.everme.evermind.ai/api/v1",
+  inspect(
+    @config.normalize_base_url("http://127.0.0.1:8000"),
+    content="http://127.0.0.1:8000",
   )
-  assert_eq(@config.api_root("https://host/api/v2/"), "https://host/api/v2")
+  let bad = try @config.normalize_base_url("api.evermind.ai") catch {
+    _ => "rejected"
+  } noraise {
+    v => v
+  }
+  inspect(bad, content="rejected")
 }
 
 ///|
-test "a self-hosted origin with a port works" {
-  assert_eq(
-    @config.api_root("http://127.0.0.1:8080"),
-    "http://127.0.0.1:8080/api/v1",
+test "is_evermind_host and is_loopback_host classify endpoints accurately" {
+  inspect(@config.is_evermind_host("https://api.evermind.ai"), content="true")
+  inspect(@config.is_evermind_host("https://evermind.ai"), content="true")
+  inspect(
+    @config.is_evermind_host("https://api.evermind.ai.evil.example"),
+    content="false",
   )
+  inspect(@config.is_evermind_host("http://127.0.0.1:8000"), content="false")
+  inspect(@config.is_loopback_host("http://127.0.0.1:8000"), content="true")
+  inspect(@config.is_loopback_host("http://localhost:8000"), content="true")
+  inspect(@config.is_loopback_host("https://api.evermind.ai"), content="false")
 }
 
 ///|
-test "a path that merely contains api is still given the prefix" {
-  assert_eq(
-    @config.api_root("https://host/apiary"),
-    "https://host/apiary/api/v1",
-  )
-}
-
-///|
-test "a non-http base is refused" {
-  let outcome = @config.api_root("ftp://host") catch { _ => "raised" }
-  assert_eq(outcome, "raised")
-}
-
-///|
-test "the default platform is the label the managed backend accepts" {
-  // `seekmoon` was verified to be refused (`status=20004`,
-  // "does not validate as known_platform"), so the default is the label that
-  // works; `--platform` overrides it once upstream whitelists the real name.
-  assert_eq(@config.DefaultPlatform, "evercli")
+test "valid_id enforces path-safe EverOS charset and length" {
+  inspect(@config.valid_id("alice@example.com"), content="true")
+  inspect(@config.valid_id("default-user"), content="true")
+  inspect(@config.valid_id("team_proj+1.0"), content="true")
+  inspect(@config.valid_id("."), content="false")
+  inspect(@config.valid_id(".."), content="false")
+  inspect(@config.valid_id("../etc"), content="false")
+  inspect(@config.valid_id("a/b"), content="false")
+  inspect(@config.valid_id(""), content="false")
 }
