@@ -109,7 +109,7 @@ async fn save_state(path : String, state : Map[String, Int32]) -> Unit {
         message: "cannot write the import cursor at \{path}: \{error}",
         hint: "check permissions on that directory",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
   }
@@ -221,6 +221,8 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
     }
     // One batch at a time, advancing the cursor after each: a long session makes
     // visible progress, and a failure at batch N keeps 1..N-1 imported.
+    let session_id = conversation_id(id)
+    let fallback_ts = @api.now_ms()
     let mut index = 0
     while index < fresh.length() {
       // Stop the batch at a step that closes a tool call and at a sequence no
@@ -233,19 +235,22 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
       let chunk : Array[Turn] = []
       let messages : Array[Json] = []
       for position in index..<end {
-        chunk.push(fresh[position])
-        messages.push(message_of(fresh[position]))
+        let step = fresh[position]
+        chunk.push(step)
+        messages.push(
+          message_of(
+            step,
+            user_id=client.settings.user_id,
+            assistant_sender_id=client.settings.assistant_sender_id,
+            fallback_ts_ms=fallback_ts + position.to_int64(),
+          ),
+        )
       }
-      // `flush` asks the backend to extract what it has. Only the last request
-      // of a run asks, and every message list ends on a turn boundary, so a
-      // turn still being written is never handed over half-done.
+      // Write synchronously to EverOS v2 so the buffer lands before flush runs.
+      // Only flush on the last batch of this session so extraction sees every
+      // completed turn together.
       let is_last = end == fresh.length()
-      let saved = client.save_agent_memory(
-        conversation_id=conversation_id(id),
-        messages~,
-        flush=is_last,
-        batch_size=options.batch_size,
-      ) catch {
+      let _ = client.add(messages, session_id~, sync=true) catch {
         @api.ApiError(failure) =>
           raise @api.ApiError({
             kind: failure.kind,
@@ -256,7 +261,19 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
             request_id: failure.request_id,
           })
       }
-      ignore(saved)
+      if is_last {
+        let _ = client.flush(session_id~) catch {
+          @api.ApiError(failure) =>
+            raise @api.ApiError({
+              kind: failure.kind,
+              message: "flushing \{id} failed after step \{fresh[end - 1].sequence}: \{failure.message}",
+              hint: failure.hint,
+              http_status: failure.http_status,
+              code: failure.code,
+              request_id: failure.request_id,
+            })
+        }
+      }
       batches = batches + 1
       state[id] = next_cursor(chunk)
       save_state(options.state_file, state)

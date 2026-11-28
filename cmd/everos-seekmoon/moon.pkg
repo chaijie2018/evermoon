@@ -1,19 +1,22 @@
 import {
   "moonbitlang/core/argparse",
-  "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/stdio",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "moonbitlang/x/sys",
-  "chaijie2018/EverMe-for-SeekMoon/api",
-  "chaijie2018/EverMe-for-SeekMoon/cli",
-  "chaijie2018/EverMe-for-SeekMoon/config",
-  "chaijie2018/EverMe-for-SeekMoon/creds",
-  "chaijie2018/EverMe-for-SeekMoon/importer",
-  "chaijie2018/EverMe-for-SeekMoon/mcp",
-  "chaijie2018/EverMe-for-SeekMoon/redact",
+  "chaijie2018/EverOS-for-SeekMoon/api",
+  "chaijie2018/EverOS-for-SeekMoon/cli",
+  "chaijie2018/EverOS-for-SeekMoon/config",
+  "chaijie2018/EverOS-for-SeekMoon/creds",
+  "chaijie2018/EverOS-for-SeekMoon/importer",
+  "chaijie2018/EverOS-for-SeekMoon/mcp",
+  "chaijie2018/EverOS-for-SeekMoon/redact",
 }
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
 
 supported_targets = "+native +wasm"
 

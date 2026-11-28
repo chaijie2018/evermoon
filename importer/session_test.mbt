@@ -55,14 +55,17 @@ test "a completed turn yields its steps, and the cursor stops at its terminal" {
 }
 
 ///|
-test "a tool call is reshaped into the gateway's function call" {
+test "a tool call is reshaped into EverOS v2's function call" {
   let steps = @importer.scan_session(sample_log()).steps
   assert_eq(steps[1].tool_calls.length(), 1)
   let call = steps[1].tool_calls[0]
   assert_eq(@api.string_field(call, "id"), "call_1")
   assert_eq(@api.string_field(call, "type"), "function")
-  assert_eq(@api.string_field(call, "name"), "mbtx")
-  assert_eq(@api.string_field(call, "arguments"), "{\"source\":\"x\"}")
+  guard @api.object_field(call, "function") is Some(fn_obj) else {
+    fail("expected nested function object")
+  }
+  assert_eq(@api.string_field(fn_obj, "name"), "mbtx")
+  assert_eq(@api.string_field(fn_obj, "arguments"), "{\"source\":\"x\"}")
 }
 
 ///|
@@ -100,21 +103,39 @@ test "sequence and timestamp survive" {
 }
 
 ///|
-test "a message carries only the fields it has" {
+test "a message carries EverOS v2 fields (sender_id, sender_name, tool_calls, tool_call_id)" {
   let steps = @importer.scan_session(sample_log()).steps
-  let user = @importer.message_of(steps[0])
+  let user = @importer.message_of(
+    steps[0],
+    user_id="alice",
+    assistant_sender_id="assistant-alice",
+  )
   assert_eq(@api.string_field(user, "role"), "user")
+  assert_eq(@api.string_field(user, "sender_id"), "alice")
+  assert_eq(@api.string_field(user, "sender_name"), "User")
   assert_eq(@api.string_field(user, "content"), "How do I fix the TOML parser?")
-  assert_eq(@api.string_field(user, "toolCallId"), "")
-  let assistant = @importer.message_of(steps[1])
-  assert_eq(@api.array_field(assistant, "toolCalls").length(), 1)
-  let tool = @importer.message_of(steps[2])
-  assert_eq(@api.string_field(tool, "toolCallId"), "call_1")
+  assert_eq(@api.string_field(user, "tool_call_id"), "")
+  let assistant = @importer.message_of(
+    steps[1],
+    user_id="alice",
+    assistant_sender_id="assistant-alice",
+  )
+  assert_eq(@api.string_field(assistant, "sender_id"), "assistant-alice")
+  assert_eq(@api.string_field(assistant, "sender_name"), "Assistant")
+  assert_eq(@api.array_field(assistant, "tool_calls").length(), 1)
+  let tool = @importer.message_of(
+    steps[2],
+    user_id="alice",
+    assistant_sender_id="assistant-alice",
+  )
+  assert_eq(@api.string_field(tool, "tool_call_id"), "call_1")
+  assert_eq(@api.string_field(tool, "sender_name"), "")
 }
 
 ///|
-test "a conversation id is namespaced so session ids cannot collide" {
-  assert_eq(@importer.conversation_id("abc"), "openseek:abc")
+test "a conversation id is namespaced and path-safe for self-hosted EverOS" {
+  assert_eq(@importer.conversation_id("abc"), "openseek-abc")
+  assert_eq(@importer.conversation_id("a:b/c"), "openseek-a-b-c")
 }
 
 ///|

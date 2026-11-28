@@ -1,8 +1,8 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverMe-for-SeekMoon/importer"
+package "chaijie2018/EverOS-for-SeekMoon/importer"
 
 import {
-  "chaijie2018/EverMe-for-SeekMoon/api",
+  "chaijie2018/EverOS-for-SeekMoon/api",
   "moonbitlang/core/json",
 }
 
@@ -11,7 +11,7 @@ pub fn conversation_id(String) -> String
 
 pub fn last_sequence(Array[Turn], Int32) -> Int32
 
-pub fn message_of(Turn) -> @json.Json
+pub fn message_of(Turn, user_id? : String, assistant_sender_id? : String, fallback_ts_ms? : Int64) -> @json.Json
 
 pub fn next_cursor(Array[Turn]) -> Int32
 

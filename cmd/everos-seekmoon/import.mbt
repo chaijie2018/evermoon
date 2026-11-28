@@ -1,11 +1,7 @@
-// `everme-seekmoon import sessions` — cold start: put this machine's existing SeekMoon
-// conversations into EverMe, so "what did we do last time?" has an answer on day
-// one. It is idempotent: a cursor per session means a second run sends only what
-// was appended since.
+// `everos-seekmoon import sessions` — incremental cold-start import from
+// SeekMoon's local `.openseek/sessions` logs into EverOS API v2.
 
 ///|
-/// Where sessions live, preferring the workspace store this CLI was run in and
-/// falling back to the user-level one.
 async fn default_store() -> String {
   let cwd = @env.current_dir().unwrap_or(".")
   let workspace_store = cwd + "/.openseek/sessions"
@@ -18,7 +14,6 @@ async fn default_store() -> String {
 }
 
 ///|
-/// `everme-seekmoon import <subcommand>`.
 async fn import_command(m : @argparse.Matches) -> Int32 {
   guard m.subcommand is Some((name, selected)) else {
     usage("`import` needs a subcommand: sessions")
@@ -30,7 +25,6 @@ async fn import_command(m : @argparse.Matches) -> Int32 {
 }
 
 ///|
-/// Parse a non-negative integer option, defaulting to 0.
 fn number_of(m : @argparse.Matches, name : String) -> Int32 raise {
   let text = value_of(m, name)
   if text.trim().is_empty() {
@@ -43,7 +37,7 @@ fn number_of(m : @argparse.Matches, name : String) -> Int32 raise {
         message: "--\{name} expects a number, got: \{text}",
         hint: "",
         http_status: 0,
-        code: 0,
+        code: "",
         request_id: "",
       })
   }
@@ -53,7 +47,7 @@ fn number_of(m : @argparse.Matches, name : String) -> Int32 raise {
       message: "--\{name} must not be negative",
       hint: "",
       http_status: 0,
-      code: 0,
+      code: "",
       request_id: "",
     })
   }
@@ -61,12 +55,9 @@ fn number_of(m : @argparse.Matches, name : String) -> Int32 raise {
 }
 
 ///|
-/// `everme-seekmoon import sessions`.
 async fn import_sessions(selected : @argparse.Matches) -> Int32 {
   let machine = machine_of(selected)
   let paths = @config.Paths::resolve()
-  let settings = @config.Settings::resolve()
-  let base = base_of(selected, settings)
   let store = match value_of(selected, "store") {
     "" => default_store()
     store => store
@@ -74,7 +65,7 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
   let dry_run = flag_of(selected, "dry-run")
   let options : @importer.ImportOptions = {
     store,
-    state_file: paths.data_dir + "/import-state.json",
+    state_file: paths.import_state_file(),
     since_days: number_of(selected, "since-days"),
     limit: number_of(selected, "limit"),
     batch_size: match number_of(selected, "batch") {
@@ -84,17 +75,14 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
     dry_run,
     idle_seconds: number_of(selected, "idle-seconds"),
   }
-  // A dry run never touches the backend, so it must not demand a credential
-  // either: it answers "what would this send?" even with only an emk stored.
   let client = if dry_run {
-    @api.Client::new(base~)
+    @api.Client::new(resolve_settings(selected))
   } else {
-    // History is shipped in bulk; give the gateway room to take a batch.
-    memory_client(selected).with_timeout(120_000)
+    ready_client(selected)
   }
   let report = @importer.run(options, client)
   let text = StringBuilder()
-  text.write_string("everme-seekmoon import sessions\n")
+  text.write_string("everos-seekmoon import sessions\n")
   text.write_string("  store    \{store}\n")
   for session in report.sessions {
     if session.steps > 0 {
@@ -115,7 +103,7 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
   }
   if !dry_run && report.imported_steps > 0 {
     text.write_string(
-      "Next: extraction runs in the background, so results appear over the next few minutes; `everme-seekmoon mcp test` shows the profile as it is now.\n",
+      "Next: indexing catches up over the next minute; `everos-seekmoon mcp test` checks the profile as it is now.\n",
     )
   }
   let data : Json = {
