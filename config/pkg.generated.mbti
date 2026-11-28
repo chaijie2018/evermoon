@@ -1,18 +1,36 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverMe-for-SeekMoon/config"
+package "chaijie2018/EverOS-for-SeekMoon/config"
 
 // Values
-pub const DefaultApiBase : String = "https://api.everme.evermind.ai"
+pub const DefaultApiBase : String = "https://api.evermind.ai"
 
-pub const DefaultPlatform : String = "evercli"
+pub const DefaultScope : String = "default"
 
-pub const Version : String = "0.1.1"
+pub const DefaultUserId : String = "default-user"
 
-pub fn api_root(String) -> String raise
+pub const MaxUserId : Int32 = 100
+
+pub const Version : String = "0.2.0"
 
 pub fn env_or(String, String) -> String
 
 pub fn home() -> String raise
+
+pub fn is_evermind_host(String) -> Bool
+
+pub fn is_loopback_host(String) -> Bool
+
+pub fn normalize_base_url(String) -> String raise
+
+pub fn random_hex_12() -> String
+
+pub fn resolve_base_url(stored_base? : String) -> String raise
+
+pub fn to_hex(Bytes) -> String
+
+pub fn url_host(String) -> String
+
+pub fn valid_id(String) -> Bool
 
 // Errors
 
@@ -22,17 +40,22 @@ pub(all) struct Paths {
   data_dir : String
   cache_dir : String
 }
-pub fn Paths::account_file(Self) -> String
 pub fn Paths::credentials_file(Self) -> String
-pub fn Paths::device_session_file(Self) -> String
-pub fn Paths::machine_file(Self) -> String
+pub fn Paths::import_state_file(Self) -> String
 pub fn Paths::resolve() -> Self raise
 
 pub(all) struct Settings {
-  api_base : String
-  platform : String
+  api_key : String
+  base_url : String
+  user_id : String
+  app_id : String
+  project_id : String
+  session_id : String
+  assistant_sender_id : String
+  session_pinned : Bool
 }
-pub fn Settings::resolve() -> Self
+pub fn Settings::build(stored_api_key? : String, stored_base_url? : String, stored_user_id? : String, stored_app_id? : String, stored_project_id? : String, override_api_key? : String, override_base_url? : String, override_user_id? : String, override_app_id? : String, override_project_id? : String) -> Self raise
+pub fn Settings::needs_api_key(Self) -> Bool
 
 // Type aliases
 
