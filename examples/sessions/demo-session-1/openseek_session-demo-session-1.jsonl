@@ -1,8 +1,8 @@
 {"sequence":1,"ts":1764300000000,"item":{"kind":"user","payload":{"content":"Check README.md and summarize project goals."}}}
 {"sequence":2,"ts":1764300001000,"item":{"kind":"assistant","payload":{"content":"","tool_calls":[{"id":"call_1","name":"read_file","arguments":{"path":"README.md"}}]}}}
-{"sequence":3,"ts":1764300002000,"item":{"kind":"tool_result","payload":{"tool_call_id":"call_1","content":"EverOS-for-SeekMoon connects SeekMoon to EverOS Memory API v2."}}}
+{"sequence":3,"ts":1764300002000,"item":{"kind":"tool_result","payload":{"tool_call_id":"call_1","content":"evermoon connects SeekMoon to EverOS Memory API v2."}}}
 {"sequence":4,"ts":1764300003000,"item":{"kind":"summary","payload":{"content":"User asked to summarize README.md.","from_sequence":1,"to_sequence":3}}}
 {"sequence":5,"ts":1764300004000,"item":{"kind":"terminal","payload":{"kind":"context_yield","message":"[context ceiling] checkpointed"}}}
 {"sequence":6,"ts":1764300005000,"item":{"kind":"user","payload":{"content":"Continue and list the two supported deployment modes."}}}
-{"sequence":7,"ts":1764300006000,"item":{"kind":"assistant","payload":{"content":"EverOS-for-SeekMoon supports EverOS Cloud and self-hosted open-source EverOS.","tool_calls":[]}}}
+{"sequence":7,"ts":1764300006000,"item":{"kind":"assistant","payload":{"content":"evermoon supports EverOS Cloud and self-hosted open-source EverOS.","tool_calls":[]}}}
 {"sequence":8,"ts":1764300007000,"item":{"kind":"terminal","payload":{"kind":"finished","message":""}}}

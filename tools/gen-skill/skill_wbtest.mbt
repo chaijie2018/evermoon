@@ -73,7 +73,7 @@ test "the coordinate pins a version" {
     .map(p => p.to_owned())
     .collect()
   assert_eq(parts.length(), 2)
-  assert_eq(parts[0], "chaijie2018/EverOS-for-SeekMoon/cmd/evermoon")
+  assert_eq(parts[0], "chaijie2018/evermoon/cmd/evermoon")
   assert_false(parts[1].is_blank())
 }
 

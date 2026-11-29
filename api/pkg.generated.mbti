@@ -1,8 +1,8 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverOS-for-SeekMoon/api"
+package "chaijie2018/evermoon/api"
 
 import {
-  "chaijie2018/EverOS-for-SeekMoon/config",
+  "chaijie2018/evermoon/config",
   "moonbitlang/core/json",
 }
 

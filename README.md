@@ -1,4 +1,4 @@
-# EverOS-for-SeekMoon
+# evermoon
 
 `evermoon` — a pure MoonBit CLI and MCP server that connects
 [SeekMoon](https://github.com/moonbitlang/openseek) to
