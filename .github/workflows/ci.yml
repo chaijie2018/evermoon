@@ -19,6 +19,7 @@ jobs:
 
       - name: Check & Format
         run: |
+          moon update
           moon check
           moon fmt --check
 
