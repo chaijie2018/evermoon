@@ -5,13 +5,13 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/string",
   "moonbitlang/x/sys",
-  "chaijie2018/EverOS-for-SeekMoon/api",
-  "chaijie2018/EverOS-for-SeekMoon/cli",
-  "chaijie2018/EverOS-for-SeekMoon/config",
-  "chaijie2018/EverOS-for-SeekMoon/creds",
-  "chaijie2018/EverOS-for-SeekMoon/importer",
-  "chaijie2018/EverOS-for-SeekMoon/mcp",
-  "chaijie2018/EverOS-for-SeekMoon/redact",
+  "chaijie2018/evermoon/api",
+  "chaijie2018/evermoon/cli",
+  "chaijie2018/evermoon/config",
+  "chaijie2018/evermoon/creds",
+  "chaijie2018/evermoon/importer",
+  "chaijie2018/evermoon/mcp",
+  "chaijie2018/evermoon/redact",
 }
 
 import {

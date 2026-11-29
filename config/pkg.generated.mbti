@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverOS-for-SeekMoon/config"
+package "chaijie2018/evermoon/config"
 
 // Values
 pub const DefaultApiBase : String = "https://api.evermind.ai"

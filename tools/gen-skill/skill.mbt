@@ -13,7 +13,7 @@ const SkillFileName : String = "SKILL.md"
 const SkillConfigFileName : String = "mcp.json"
 
 ///|
-const ModuleName : String = "chaijie2018/EverOS-for-SeekMoon"
+const ModuleName : String = "chaijie2018/evermoon"
 
 ///|
 const PackagePath : String = "cmd/evermoon"
@@ -96,7 +96,7 @@ fn skill_readme() -> String {
     $|workspace's `.openseek/skills/`, or any `--skills-dir`); run
     $|`moonx \{coordinate()} doctor` to verify connectivity.
     $|
-    $|Source and issues: <https://github.com/chaijie2018/EverOS-for-SeekMoon>
+    $|Source and issues: <https://github.com/chaijie2018/evermoon>
     $|
     $|Licensed under Apache-2.0.
   text

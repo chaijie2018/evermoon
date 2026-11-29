@@ -15,15 +15,15 @@ The server runs through `moonx` with no Python or Node dependency:
 
 ```bash
 # EverOS Cloud (get an API key at https://everos.evermind.ai/api-keys)
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 auth set-key --api-key sk-...
+moonx chaijie2018/evermoon/cmd/evermoon@0.2.0 auth set-key --api-key sk-...
 
 # Or self-hosted EverOS (no API key needed)
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 auth set-key --base-url http://127.0.0.1:8000
+moonx chaijie2018/evermoon/cmd/evermoon@0.2.0 auth set-key --base-url http://127.0.0.1:8000
 ```
 
 You can also set `EVEROS_API_KEY` / `EVEROS_BASE_URL` / `EVEROS_USER_ID` /
 `EVEROS_APP_ID` / `EVEROS_PROJECT_ID` in the environment (env vars always take
-precedence over the `0600` local credential store). Run `moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 doctor`
+precedence over the `0600` local credential store). Run `moonx chaijie2018/evermoon/cmd/evermoon@0.2.0 doctor`
 to verify connectivity.
 
 ## Tool surface (`evermoon`)
@@ -84,8 +84,8 @@ nothing, local session history may not have been imported yet. Give the user
 the terminal commands (preview first):
 
 ```bash
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 import sessions --dry-run
-moonx chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@0.2.0 import sessions
+moonx chaijie2018/evermoon/cmd/evermoon@0.2.0 import sessions --dry-run
+moonx chaijie2018/evermoon/cmd/evermoon@0.2.0 import sessions
 ```
 
 Do not run `import sessions` yourself mid-task: it writes its cursor at

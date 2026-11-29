@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverOS-for-SeekMoon/creds"
+package "chaijie2018/evermoon/creds"
 
 // Values
 pub fn dirname(String) -> String

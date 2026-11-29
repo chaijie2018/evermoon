@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "chaijie2018/EverOS-for-SeekMoon/redact"
+package "chaijie2018/evermoon/redact"
 
 import {
   "moonbitlang/core/json",

@@ -2,8 +2,8 @@
 
 Shipping this skill is two releases in order:
 
-1. **The MoonBit module** (`chaijie2018/EverOS-for-SeekMoon`) to mooncakes,
-   so `moonx` can resolve `chaijie2018/EverOS-for-SeekMoon/cmd/evermoon@<version>`.
+1. **The MoonBit module** (`chaijie2018/evermoon`) to mooncakes,
+   so `moonx` can resolve `chaijie2018/evermoon/cmd/evermoon@<version>`.
 2. **The skill directory** (`SKILL.md` + `mcp.json` + `README.md`) to the
    MoonBit skills marketplace.
 

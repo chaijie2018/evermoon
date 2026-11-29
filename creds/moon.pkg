@@ -1,7 +1,7 @@
 import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/json",
-  "chaijie2018/EverOS-for-SeekMoon/redact",
+  "chaijie2018/evermoon/redact",
 }
 
 supported_targets = "+native +wasm"
