@@ -39,3 +39,15 @@ skills CLI:
 moon install moonbit-community/skills
 skills publish _build/publish/evermoon --version 0.2.1
 ```
+
+`skills` reads `credentials.json` from the Moon home directory and does not
+always find it on its own — it then says "Moon credentials are required".
+Point it at the directory `moon login` wrote to:
+
+```bash
+skills --moon-home ~/.moon publish --version 0.2.1 _build/publish/evermoon
+```
+
+The published version is immutable, so verify the bundle first:
+`skills download OWNER/NAME@VERSION --extract DIR` returns exactly what the
+registry serves.
