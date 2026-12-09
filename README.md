@@ -1,7 +1,7 @@
 # evermoon
 
 `evermoon` — a pure MoonBit CLI and MCP server that connects
-[SeekMoon](https://github.com/moonbitlang/openseek) to
+[MoonBit 365](https://github.com/moonbitlang/openseek) to
 [EverOS](https://docs.evermind.ai/cloud/mcp) (**EverOS Memory API v2** —
 supporting both **EverOS Cloud** and **self-hosted open-source EverOS**).
 
@@ -19,7 +19,7 @@ It is two things in one zero-dependency wasm/native binary:
     **background write failure receipts**;
 - **a CLI** that manages local `0600` credentials/defaults (`auth set-key`),
   checks connectivity and import lag (`doctor`), and incrementally imports
-  SeekMoon `.openseek/sessions` logs (`import sessions`).
+  MoonBit 365 `.openseek/sessions` logs (`import sessions`).
 
 ## Quick start
 
@@ -32,7 +32,7 @@ moon run cmd/evermoon -- auth set-key --api-key sk-...
 # Option B: Self-hosted open-source EverOS (no API key required)
 moon run cmd/evermoon -- auth set-key --base-url http://127.0.0.1:8000
 
-# Optional: import existing SeekMoon sessions (preview first)
+# Optional: import existing MoonBit 365 sessions (preview first)
 moon run cmd/evermoon -- import sessions --dry-run
 moon run cmd/evermoon -- import sessions
 
@@ -41,9 +41,9 @@ moon run cmd/evermoon -- doctor
 moon run cmd/evermoon -- mcp test
 ```
 
-### Install into SeekMoon
+### Install into MoonBit 365
 
-Generate a ready-to-use SeekMoon skill bundle (`SKILL.md` + `mcp.json` + `README.md`) directly into your SeekMoon skills folder:
+Generate a ready-to-use MoonBit 365 skill bundle (`SKILL.md` + `mcp.json` + `README.md`) directly into your MoonBit 365 skills folder:
 
 ```bash
 moon run tools/gen-skill -- --out ~/.openseek/skills/evermoon
@@ -76,7 +76,7 @@ moon build --target native cmd/evermoon  # optional native binary
 
 ## Skill generation & publishing
 
-`docs/SKILL.template.md` is the source of truth for the SeekMoon skill:
+`docs/SKILL.template.md` is the source of truth for the MoonBit 365 skill:
 
 ```bash
 moon run tools/gen-skill                        # refresh docs/SKILL.md

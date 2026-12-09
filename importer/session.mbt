@@ -1,4 +1,4 @@
-// Reading a SeekMoon session log into the messages EverOS API v2 wants.
+// Reading a MoonBit 365 session log into the messages EverOS API v2 wants.
 
 // A session file is one JSON header line followed by append-only records:
 
@@ -484,7 +484,7 @@ fn sanitize_session_segment(id : String) -> String {
 }
 
 ///|
-/// The EverOS session id a SeekMoon session maps to: stable, namespaced, and
+/// The EverOS session id a MoonBit 365 session maps to: stable, namespaced, and
 /// path-safe (`[A-Za-z0-9_.@+-]`) for self-hosted EverOS.
 pub fn conversation_id(session_id : String) -> String {
   "openseek-\{sanitize_session_segment(session_id)}"

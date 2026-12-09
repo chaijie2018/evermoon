@@ -1,5 +1,5 @@
-// `evermoon` — the EverOS CLI and MCP server for SeekMoon.
-// Connects SeekMoon to EverOS Memory API v2 (EverOS Cloud or self-hosted OSS).
+// `evermoon` — the EverOS CLI and MCP server for MoonBit 365.
+// Connects MoonBit 365 to EverOS Memory API v2 (EverOS Cloud or self-hosted OSS).
 
 ///|
 fn global_options() -> Array[@argparse.OptionArg] {
@@ -46,7 +46,7 @@ fn global_options() -> Array[@argparse.OptionArg] {
 fn root_command() -> @argparse.Command {
   Command(
     "evermoon",
-    about="EverOS long-term memory (API v2) for SeekMoon — Cloud or self-hosted.",
+    about="EverOS long-term memory (API v2) for MoonBit 365 — Cloud or self-hosted.",
     subcommand_required=true,
     disable_help_subcommand=true,
     options=global_options(),
@@ -89,13 +89,13 @@ fn root_command() -> @argparse.Command {
       ),
       Command(
         "import",
-        about="Bring existing SeekMoon history into EverOS.",
+        about="Bring existing MoonBit 365 history into EverOS.",
         subcommand_required=true,
         disable_help_subcommand=true,
         subcommands=[
           Command(
             "sessions",
-            about="Import this machine's SeekMoon sessions incrementally into EverOS API v2.",
+            about="Import this machine's MoonBit 365 sessions incrementally into EverOS API v2.",
             options=[
               @argparse.OptionArg(
                 "store",
@@ -146,7 +146,7 @@ fn root_command() -> @argparse.Command {
         subcommands=[
           Command(
             "serve",
-            about="Speak MCP on stdin/stdout — the command SeekMoon launches.",
+            about="Speak MCP on stdin/stdout — the command MoonBit 365 launches.",
           ),
           Command(
             "test",
@@ -227,7 +227,9 @@ async fn command_version(m : @argparse.Matches) -> Int32 {
       "projectId": Json(settings.project_id),
     })
   } else {
-    println("evermoon \{@config.Version} (EverOS API v2 memory for SeekMoon)")
+    println(
+      "evermoon \{@config.Version} (EverOS API v2 memory for MoonBit 365)",
+    )
   }
   0
 }

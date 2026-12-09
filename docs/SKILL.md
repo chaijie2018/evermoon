@@ -5,7 +5,7 @@ description: EverOS long-term memory (API v2, Cloud or self-hosted) — recall p
 
 # EverOS memory
 
-This workspace connects SeekMoon to **EverOS** (EverOS Cloud or self-hosted
+This workspace connects MoonBit 365 to **EverOS** (EverOS Cloud or self-hosted
 open-source EverOS via API v2). Its tools are **not** native tools — they live
 on the `evermoon` MCP server and are called from an `mbtx` script.
 

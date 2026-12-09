@@ -1,5 +1,5 @@
 // `evermoon import sessions` — incremental cold-start import from
-// SeekMoon's local `.openseek/sessions` logs into EverOS API v2.
+// MoonBit 365's local `.openseek/sessions` logs into EverOS API v2.
 
 ///|
 async fn default_store() -> String {

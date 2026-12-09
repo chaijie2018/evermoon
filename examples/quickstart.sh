@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== 1. Preview importing sample SeekMoon session (--dry-run) ==="
+echo "=== 1. Preview importing sample MoonBit 365 session (--dry-run) ==="
 moon run cmd/evermoon -- import sessions \
   --store examples/sessions \
   --dry-run \

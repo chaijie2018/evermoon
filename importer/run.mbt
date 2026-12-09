@@ -5,7 +5,7 @@
 // A session that was rewritten shorter simply has nothing new.
 //
 // The cursor never passes the last `terminal` of a session. A turn with no
-// `terminal` yet is still being written — SeekMoon appends to that file while
+// `terminal` yet is still being written — MoonBit 365 appends to that file while
 // the agent works — and importing it would split one turn across two runs, so
 // its steps wait. `idle_seconds` is the one way to take them anyway, for a
 // session nobody is going to come back to. See `session.mbt` for what a turn

@@ -74,10 +74,10 @@ fn substitute(text : String, from : String, to : String) -> String {
 ///|
 fn skill_readme() -> String {
   let text =
-    $|# EverOS memory for SeekMoon
+    $|# EverOS memory for MoonBit 365
     $|
     $|An agent skill: EverOS long-term memory (API v2 — EverOS Cloud or self-hosted
-    $|open-source EverOS) for [SeekMoon](https://github.com/moonbitlang/openseek).
+    $|open-source EverOS) for [MoonBit 365](https://github.com/moonbitlang/openseek).
     $|
     $|`SKILL.md` is the usage guide. `mcp.json` registers the `\{ServerName}` MCP
     $|server through `moonx` — no machine-specific paths and no plaintext secrets.
