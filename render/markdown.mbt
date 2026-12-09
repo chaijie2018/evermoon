@@ -1,3 +1,6 @@
+// The record formatting here deliberately matches EverMind-AI/EverOS-MCP, which
+// is MIT licensed (Copyright (c) 2026 EverMind AI); see THIRD_PARTY_NOTICES.md.
+//
 // Formatting EverOS API v2 memory records for MCP tools and resources.
 //
 // Matches `EverOS-MCP/src/everos_mcp/server.py` (`_fmt_episode`, `_fmt_profile`,

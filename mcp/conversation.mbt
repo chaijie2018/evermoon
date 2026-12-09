@@ -1,3 +1,8 @@
+// Portions of this file are derived from EverMind-AI/EverOS-MCP, which is MIT
+// licensed: Copyright (c) 2026 EverMind AI. The MIT text and the per-file
+// inventory are in THIRD_PARTY_NOTICES.md at the repository root, and both must
+// travel with every copy of this software.
+//
 // Per-conversation runtime state for the stdio EverOS MCP server.
 //
 // Ported from `EverOS-MCP/src/everos_mcp/conversation.py`:

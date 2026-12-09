@@ -111,4 +111,4 @@ See [docs/publish.md](docs/publish.md) for the release steps.
 
 Licensed under [Apache-2.0](LICENSE).
 
-The 8-tool MCP schema, pre-write credential guard, stored-data fence, and MCP `instructions` protocol are aligned with [`EverMind-AI/EverOS-MCP`](https://github.com/EverMind-AI/EverOS-MCP) (MIT License).
+Parts of the MCP surface come from [`EverMind-AI/EverOS-MCP`](https://github.com/EverMind-AI/EverOS-MCP), which is MIT licensed: the server-level `instructions` text (`mcp/schema.mbt`), the pre-write credential guard (`redact/guard.mbt`), the stored-data fence (`render/fence.mbt`), and the per-conversation runtime (`mcp/conversation.mbt`). Those files keep their upstream copyright and permission notice; the full MIT text and the per-file inventory are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which ships with every copy of this software.

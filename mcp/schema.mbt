@@ -1,3 +1,10 @@
+// Portions of this file are derived from EverMind-AI/EverOS-MCP, which is MIT
+// licensed: Copyright (c) 2026 EverMind AI. The server-level usage protocol
+// below is reproduced as upstream wrote it (`src/everos_mcp/server.py`,
+// `INSTRUCTIONS`). The MIT text and the per-file inventory are in
+// THIRD_PARTY_NOTICES.md at the repository root, and both must travel with
+// every copy of this software.
+//
 // The 8-tool EverOS MCP surface, tool annotations, resource definitions, and
 // server-level usage protocol instructions — aligned with `EverMind-AI/EverOS-MCP`.
 

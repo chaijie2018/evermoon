@@ -1,3 +1,8 @@
+// Portions of this file are derived from EverMind-AI/EverOS-MCP, which is MIT
+// licensed: Copyright (c) 2026 EverMind AI. The MIT text and the per-file
+// inventory are in THIRD_PARTY_NOTICES.md at the repository root, and both must
+// travel with every copy of this software.
+//
 // Stored-data fence with a fresh random nonce tag, ported from
 // `EverOS-MCP/src/everos_mcp/server.py` (`_data`).
 //
