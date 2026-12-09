@@ -37,5 +37,5 @@ skills CLI:
 
 ```bash
 moon install moonbit-community/skills
-skills publish _build/publish/evermoon --version 0.2.0
+skills publish _build/publish/evermoon --version 0.2.1
 ```
