@@ -8,7 +8,7 @@ supporting both **EverOS Cloud** and **self-hosted open-source EverOS**).
 It is two things in one zero-dependency wasm/native binary:
 
 - **an MCP server** (`evermoon mcp serve`) over stdio implementing all
-  eight official [`everos-mcp`](https://github.com/EverMind-AI/EverOS-MCP) tools
+  eight official [`everos-mcp`](https://github.com/EverMind-AI/EverOS/tree/main/plugins/mcp) tools
   (`search_memory`, `add_memory`, `get_profile`, `list_memories`,
   `delete_session`, `delete_memories`, `record_trajectory`,
   `recall_agent_experience`) plus resources (`mem://profile`,
@@ -111,4 +111,4 @@ See [docs/publish.md](docs/publish.md) for the release steps.
 
 Licensed under [Apache-2.0](LICENSE).
 
-Parts of the MCP surface come from [`EverMind-AI/EverOS-MCP`](https://github.com/EverMind-AI/EverOS-MCP), which is MIT licensed: the server-level `instructions` text (`mcp/schema.mbt`), the pre-write credential guard (`redact/guard.mbt`), the stored-data fence (`render/fence.mbt`), and the per-conversation runtime (`mcp/conversation.mbt`). Those files keep their upstream copyright and permission notice; the full MIT text and the per-file inventory are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which ships with every copy of this software.
+Parts of the MCP surface come from [`EverMind-AI/EverOS` (`plugins/mcp`)](https://github.com/EverMind-AI/EverOS/tree/main/plugins/mcp), which is MIT licensed: the server-level `instructions` text (`mcp/schema.mbt`), the pre-write credential guard (`redact/guard.mbt`), the stored-data fence (`render/fence.mbt`), and the per-conversation runtime (`mcp/conversation.mbt`). Those files keep their upstream copyright and permission notice; the full MIT text and the per-file inventory are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), which ships with every copy of this software.
