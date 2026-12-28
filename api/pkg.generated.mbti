@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "chaijie2018/evermoon/api"
 
 import {
@@ -31,7 +31,7 @@ pub fn clamp_query(String) -> String
 
 pub fn classify(Int32) -> String
 
-pub fn decode_envelope(String, Int32) -> Envelope raise ApiError
+pub fn decode_envelope(String, Int32, write? : Bool) -> Envelope raise ApiError
 
 pub fn failure_of(Exchange) -> Failure
 
@@ -69,14 +69,21 @@ pub(all) struct Client {
 pub async fn Client::add(Self, Array[@json.Json], session_id~ : String, sync? : Bool) -> (@json.Json, String) raise ApiError
 pub async fn Client::attempt(Self, String, @json.Json, write? : Bool) -> Exchange raise ApiError
 pub fn Client::base(Self) -> String
-pub async fn Client::delete_by_ids(Self, Array[String]) -> (Int32, String) raise ApiError
-pub async fn Client::delete_session(Self, session_id~ : String, owner? : Bool) -> (Int32, String) raise ApiError
+pub async fn Client::delete_by_ids(Self, Array[String]) -> DeleteResult raise ApiError
+pub async fn Client::delete_session(Self, session_id~ : String, owner? : Bool) -> DeleteResult raise ApiError
 pub async fn Client::flush(Self, session_id~ : String) -> (@json.Json, String) raise ApiError
 pub async fn Client::get(Self, memory_type~ : String, page? : Int32, page_size? : Int32, agent? : Bool) -> GetResult raise ApiError
 pub fn Client::new(@config.Settings) -> Self
 pub async fn Client::request(Self, String, @json.Json, write? : Bool) -> (@json.Json, String) raise ApiError
-pub async fn Client::search(Self, query~ : String, top_k? : Int32, method_? : String, include_profile? : Bool, agent? : Bool) -> SearchResult raise ApiError
+pub async fn Client::search(Self, query~ : String, top_k? : Int32, method_? : String, include_profile? : Bool, agent? : Bool, agent_kind? : String) -> SearchResult raise ApiError
 pub fn Client::with_write_timeout(Self, Int32) -> Self
+
+pub(all) struct DeleteResult {
+  count : Int32
+  rebuild_required : Bool?
+  targets : Array[String]
+  request_id : String
+}
 
 pub(all) struct Envelope {
   request_id : String

@@ -24,7 +24,7 @@ test "decode_envelope rejects non-JSON 200 HTML and maps bare 404/405 for route 
   let non_json_200 = try
     @api.decode_envelope("<html>maintenance</html>", 200)
   catch {
-    @api.ApiError(f) => f.kind
+    ApiError(f) => f.kind
   } noraise {
     _ => "unexpected_ok"
   }
@@ -42,4 +42,29 @@ test "normalize_top_k and clamp_query enforce EverOS v2 bounds" {
   inspect(@api.normalize_top_k(5), content="5")
   inspect(@api.normalize_top_k(500), content="100")
   inspect(@api.clamp_query("  hello world  "), content="hello world")
+}
+
+///|
+test "decode_envelope rejects missing data on 2xx and guards unconfirmed write 5xx" {
+  let missing_data = try
+    @api.decode_envelope("{\"request_id\":\"r1\"}", 200)
+  catch {
+    ApiError(f) => f.code
+  } noraise {
+    _ => "unexpected_ok"
+  }
+  inspect(missing_data, content="invalid_response")
+
+  let write_502 = try
+    @api.decode_envelope("<html>bad gateway</html>", 502, write=true)
+  catch {
+    ApiError(f) => "\{f.code}:\{f.message.contains("do not retry")}"
+  } noraise {
+    _ => "unexpected_ok"
+  }
+  inspect(write_502, content="invalid_response:true")
+
+  let read_502 = @api.decode_envelope("<html>bad gateway</html>", 502)
+  inspect(read_502.is_ok(), content="false")
+  inspect(read_502.error_code, content="502")
 }

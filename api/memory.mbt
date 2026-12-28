@@ -6,7 +6,7 @@
 //   POST /api/v2/memory/delete
 //   POST /api/v2/memory/delete_by_ids
 //
-// Wire contract matches `EverMind-AI/EverOS-MCP/src/everos_mcp/client.py`.
+// Wire contract matches `EverMind-AI/EverOS/plugins/mcp/src/everos_mcp/client.py`.
 
 ///|
 /// Maximum query characters sent to `/api/v2/memory/search`.
@@ -48,6 +48,15 @@ pub(all) struct GetResult {
   total_count : Int32
   episodes : Array[Json]
   profiles : Array[Json]
+  request_id : String
+}
+
+///|
+/// Decoded response from `POST /api/v2/memory/delete` or `delete_by_ids`.
+pub(all) struct DeleteResult {
+  count : Int32
+  rebuild_required : Bool?
+  targets : Array[String]
   request_id : String
 }
 
@@ -112,6 +121,98 @@ fn put_owner(
 }
 
 ///|
+/// Validate that `data.status` is one of the recognized write statuses.
+fn check_write_status(
+  data : Json,
+  operation : String,
+  allowed : Array[String],
+) -> Unit raise ApiError {
+  let status = string_field(data, "status")
+  if !allowed.contains(status) {
+    raise ApiError(
+      write_unconfirmed_failure(
+        "EverOS did not confirm the \{operation} status. The write outcome is unknown. Please do not retry before checking it.",
+      ),
+    )
+  }
+}
+
+///|
+/// Validate `flush` status and normalize Cloud's `queued: true` flag onto
+/// `status = "queued"` so callers handle Cloud and self-hosted uniformly.
+fn validate_flush_data(data : Json) -> Json raise ApiError {
+  check_write_status(data, "flush", ["extracted", "no_extraction", "queued"])
+  match data {
+    Object(fields) =>
+      match fields.get("queued") {
+        None | Some(Null) | Some(False) => data
+        Some(True) => {
+          let copy = fields.copy()
+          copy["status"] = Json("queued")
+          Json::object(copy)
+        }
+        Some(_) =>
+          raise ApiError(
+            write_unconfirmed_failure(
+              "Invalid flush queue flag. The write outcome is unknown. Please do not retry before checking it.",
+            ),
+          )
+      }
+    _ =>
+      raise ApiError(
+        write_unconfirmed_failure(
+          "EverOS did not confirm the flush status. The write outcome is unknown. Please do not retry before checking it.",
+        ),
+      )
+  }
+}
+
+///|
+/// Validate a delete response (`success`, non-negative integer count, optional
+/// upper bound) and extract `rebuild_required` / `targets` metadata.
+fn parse_delete_result(
+  data : Json,
+  field : String,
+  request_id : String,
+  limit? : Int32,
+) -> DeleteResult raise ApiError {
+  let unconfirmed = "EverOS did not confirm the deletion. Please do not retry before checking it."
+  guard data is Object(fields) else {
+    raise ApiError(write_unconfirmed_failure(unconfirmed))
+  }
+  match fields.get("success") {
+    None | Some(True) => ()
+    Some(_) => raise ApiError(write_unconfirmed_failure(unconfirmed))
+  }
+  let count : Int32 = match fields.get(field) {
+    Some(Number(n, ..)) => {
+      let as_int = n.to_int()
+      if n < 0.0 || as_int.to_double() != n {
+        raise ApiError(write_unconfirmed_failure(unconfirmed))
+      }
+      match limit {
+        Some(max_count) if as_int > max_count =>
+          raise ApiError(write_unconfirmed_failure(unconfirmed))
+        _ => as_int
+      }
+    }
+    _ => raise ApiError(write_unconfirmed_failure(unconfirmed))
+  }
+  let rebuild_required : Bool? = match fields.get("rebuild_required") {
+    Some(True) => Some(true)
+    Some(False) => Some(false)
+    _ => None
+  }
+  let targets : Array[String] = []
+  for item in array_field(data, "targets") {
+    if item is String(s) {
+      targets.push(s)
+    }
+  }
+  { count, rebuild_required, targets, request_id, }
+}
+
+///|
 /// `POST /api/v2/memory/add` — append messages to a session buffer.
 /// When `sync == true`, sends `async_mode: false` so the buffer write lands
 /// before an immediate `flush`.
@@ -128,7 +229,13 @@ pub async fn Client::add(
   if sync {
     payload["async_mode"] = Json(false)
   }
-  self.request("/api/v2/memory/add", Json::object(payload), write=true)
+  let (data, request_id) = self.request(
+    "/api/v2/memory/add",
+    Json::object(payload),
+    write=true,
+  )
+  check_write_status(data, "add", ["accumulated", "extracted", "queued"])
+  (data, request_id)
 }
 
 ///|
@@ -140,12 +247,26 @@ pub async fn Client::flush(
   let payload : Map[String, Json] = Map([])
   put_scope(payload, self.settings)
   payload["session_id"] = Json(session_id)
-  self.request("/api/v2/memory/flush", Json::object(payload), write=true)
+  let (data, request_id) = self.request(
+    "/api/v2/memory/flush",
+    Json::object(payload),
+    write=true,
+  )
+  (validate_flush_data(data), request_id)
+}
+
+///|
+fn should_fallback_agent_search(failure : Failure) -> Bool {
+  let invalid_input = failure.code == "INVALID_INPUT" ||
+    failure.code == "invalid_argument"
+  invalid_input && failure.message.contains("agent_memory_type")
 }
 
 ///|
 /// `POST /api/v2/memory/search` — search user memories (`agent=false`) or
-/// distilled agent experience (`agent=true`).
+/// distilled agent experience (`agent=true`). When `agent=true` and
+/// `agent_kind` is `"case"` or `"skill"`, sends `agent_memory_type` and falls
+/// back to the unscoped payload if an older v2 server rejects that field.
 pub async fn Client::search(
   self : Client,
   query~ : String,
@@ -153,6 +274,7 @@ pub async fn Client::search(
   method_~ : String = "hybrid",
   include_profile~ : Bool = false,
   agent~ : Bool = false,
+  agent_kind~ : String = "both",
 ) -> SearchResult raise ApiError {
   let payload : Map[String, Json] = Map([])
   put_scope(payload, self.settings)
@@ -161,11 +283,24 @@ pub async fn Client::search(
   payload["method"] = Json(method_)
   payload["top_k"] = Json(normalize_top_k(top_k))
   payload["include_profile"] = Json(include_profile)
-  let (data, request_id) = self.request(
-    "/api/v2/memory/search",
-    Json::object(payload),
-    write=false,
-  )
+  let (data, request_id) = if agent && agent_kind != "both" {
+    let scoped = payload.copy()
+    scoped["agent_memory_type"] = Json("agent_\{agent_kind}")
+    self.request("/api/v2/memory/search", Json::object(scoped), write=false) catch {
+      ApiError(failure) =>
+        if should_fallback_agent_search(failure) {
+          self.request(
+            "/api/v2/memory/search",
+            Json::object(payload),
+            write=false,
+          )
+        } else {
+          raise ApiError(failure)
+        }
+    }
+  } else {
+    self.request("/api/v2/memory/search", Json::object(payload), write=false)
+  }
   {
     episodes: array_field(data, "episodes"),
     profiles: array_field(data, "profiles"),
@@ -214,12 +349,12 @@ pub async fn Client::get(
 ///|
 /// `POST /api/v2/memory/delete` — delete everything stored under `session_id`.
 /// With `owner=false`, covers both user memories and agent cases distilled from
-/// this session's trajectories. Returns `(count, request_id)`.
+/// this session's trajectories.
 pub async fn Client::delete_session(
   self : Client,
   session_id~ : String,
   owner~ : Bool = true,
-) -> (Int32, String) raise ApiError {
+) -> DeleteResult raise ApiError {
   let payload : Map[String, Json] = Map([])
   put_scope(payload, self.settings)
   payload["session_id"] = Json(session_id)
@@ -231,25 +366,29 @@ pub async fn Client::delete_session(
     Json::object(payload),
     write=true,
   )
-  (int_field(data, "count"), request_id)
+  parse_delete_result(data, "count", request_id)
 }
 
 ///|
 /// `POST /api/v2/memory/delete_by_ids` — delete specific episodes by id, scoped
-/// to this user/app/project. Returns `(deleted_count, request_id)`.
+/// to this user/app/project.
 pub async fn Client::delete_by_ids(
   self : Client,
   memory_ids : Array[String],
-) -> (Int32, String) raise ApiError {
+) -> DeleteResult raise ApiError {
   let payload : Map[String, Json] = Map([])
   put_scope(payload, self.settings)
   payload["memory_type"] = Json("episode")
   payload["memory_ids"] = Json::array(memory_ids.map(id => Json(id)))
   payload["user_id"] = Json(self.settings.user_id)
+  let unique : Map[String, Bool] = Map([])
+  for id in memory_ids {
+    unique[id] = true
+  }
   let (data, request_id) = self.request(
     "/api/v2/memory/delete_by_ids",
     Json::object(payload),
     write=true,
   )
-  (int_field(data, "deleted"), request_id)
+  parse_delete_result(data, "deleted", request_id, limit=unique.length())
 }

@@ -125,30 +125,49 @@ pub fn object_field(json : Json, field : String) -> Json? {
 }
 
 ///|
+fn unexpected_response_error(http_status : Int32, write : Bool) -> Failure {
+  let base = "Unexpected EverOS response (HTTP \{http_status}). Check EVEROS_BASE_URL."
+  let message = if write {
+    base +
+    " The write outcome is unknown. Please do not retry before checking it."
+  } else {
+    base
+  }
+  {
+    kind: "upstream",
+    message,
+    hint: if write {
+      "wait a minute and check with list_memories instead of retrying"
+    } else {
+      "check EVEROS_BASE_URL and that the EverOS server is healthy"
+    },
+    http_status,
+    code: "invalid_response",
+    request_id: "",
+  }
+}
+
+///|
 /// Decode an EverOS v2 JSON body.
 ///
 /// Unlike a thin client that silently turns a 200 HTML maintenance page into
-/// `{}`, a non-JSON 2xx response raises an `upstream` error immediately. A
-/// non-JSON 4xx/5xx (such as a bare HTTP 404/405 from an older EverOS server)
+/// `{}`, a non-JSON or missing-`data` 2xx response raises `invalid_response`
+/// immediately. On `write=true`, a non-enveloped 5xx also raises
+/// `invalid_response` warning callers not to retry an unconfirmed write. A
+/// non-JSON 4xx (such as a bare HTTP 404/405 from an older EverOS server)
 /// becomes an error envelope with `error_code = "<http_status>"` so callers can
 /// detect missing routes reliably.
 pub fn decode_envelope(
   text : String,
   http_status : Int32,
+  write~ : Bool = false,
 ) -> Envelope raise ApiError {
   let json = @json.parse(text) catch {
     _ => {
       let cut = text.length().min(300)
       let excerpt = @redact.mask(text[:cut].to_owned())
-      if http_status < 400 {
-        raise ApiError({
-          kind: "upstream",
-          message: "EverOS answered HTTP \{http_status} with a non-JSON body: \{excerpt}",
-          hint: "check EVEROS_BASE_URL and that the EverOS server is healthy",
-          http_status,
-          code: "invalid_response",
-          request_id: "",
-        })
+      if http_status < 400 || (write && http_status >= 500) {
+        raise ApiError(unexpected_response_error(http_status, write))
       }
       return {
         request_id: "",
@@ -177,7 +196,21 @@ pub fn decode_envelope(
       }
     }
     None =>
-      if http_status >= 400 {
+      if http_status < 400 {
+        match object_field(json, "data") {
+          Some(data) =>
+            {
+              request_id,
+              data,
+              has_error: false,
+              error_code: "",
+              error_message: "",
+            }
+          None => raise ApiError(unexpected_response_error(http_status, write))
+        }
+      } else if write && http_status >= 500 {
+        raise ApiError(unexpected_response_error(http_status, true))
+      } else {
         let fallback_msg = string_field(json, "detail")
         let msg = if fallback_msg.is_empty() {
           let cut = text.length().min(300)
@@ -191,22 +224,6 @@ pub fn decode_envelope(
           has_error: true,
           error_code: "\{http_status}",
           error_message: msg,
-        }
-      } else {
-        let data = match json {
-          Object(fields) =>
-            match fields.get("data") {
-              Some(Null) | None => Json::empty_object()
-              Some(value) => value
-            }
-          _ => Json::empty_object()
-        }
-        {
-          request_id,
-          data,
-          has_error: false,
-          error_code: "",
-          error_message: "",
         }
       }
   }
@@ -304,10 +321,23 @@ pub fn network_failure(message : String, base_url~ : String = "") -> Failure {
 pub fn write_timeout_failure(base_url : String, timeout_sec : Int32) -> Failure {
   {
     kind: "network",
-    message: "EverOS at \{base_url} did not answer within \{timeout_sec}s, but the write may still have been stored — do NOT retry (that would duplicate it); check with list_memories in a minute instead",
+    message: "EverOS at \{base_url} did not answer within \{timeout_sec}s. The write outcome is unknown. Please do NOT retry before checking it.",
     hint: "wait a minute and check with list_memories instead of retrying",
     http_status: 0,
     code: "timeout",
+    request_id: "",
+  }
+}
+
+///|
+/// An unconfirmed write or delete response where retrying could duplicate work.
+fn write_unconfirmed_failure(message : String) -> Failure {
+  {
+    kind: "upstream",
+    message: @redact.mask(message),
+    hint: "wait a minute and check with list_memories instead of retrying",
+    http_status: 0,
+    code: "invalid_response",
     request_id: "",
   }
 }

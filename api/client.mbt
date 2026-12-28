@@ -93,8 +93,26 @@ async fn raw_post(
       )
   }
   match outcome {
-    Some((response, body_text)) =>
-      (response.code, body_text.text() catch { _ => "" })
+    Some((response, body_text)) => {
+      let text = body_text.text() catch {
+        error =>
+          if write {
+            raise ApiError(
+              write_unconfirmed_failure(
+                "EverOS lost the response to a write. The outcome is unknown; please do not retry before checking it.",
+              ),
+            )
+          } else {
+            raise ApiError(
+              network_failure(
+                "could not read EverOS response from \{client.settings.base_url}: \{error}",
+                base_url=client.settings.base_url,
+              ),
+            )
+          }
+      }
+      (response.code, text)
+    }
     None =>
       if write {
         raise ApiError(
@@ -120,7 +138,7 @@ pub async fn Client::attempt(
   write~ : Bool = false,
 ) -> Exchange raise ApiError {
   let (http_status, text) = raw_post(self, path, body, write~)
-  let envelope = decode_envelope(text, http_status)
+  let envelope = decode_envelope(text, http_status, write~)
   { http_status, envelope, }
 }
 
