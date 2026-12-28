@@ -7,6 +7,7 @@
 const DebugEnv : String = "EVEROS_DEBUG"
 
 ///|
+/// JSON-RPC parse error reply returned when a stdin line is not valid JSON.
 pub fn parse_failure() -> Json {
   parse_error_reply("the request was not valid JSON")
 }
@@ -60,14 +61,22 @@ async fn handle(
 }
 
 ///|
+async fn read_stdin_line() -> String? {
+  @stdio.stdin.text.read_until("\n") catch {
+    err => {
+      log("stdin read error: \{Repr(err)}")
+      None
+    }
+  }
+}
+
+///|
 /// Serve EverOS MCP over stdin/stdout until EOF, then drain in-flight saves.
 pub async fn serve(client : @api.Client) -> Unit {
   let conv = Conversation::new(client)
   log("serving session=\{conv.session_id}")
   @async.with_task_group(group => {
-    for ;; {
-      let line = @stdio.stdin.text.read_until("\n") catch { _ => None }
-      guard line is Some(line) else { break }
+    while read_stdin_line() is Some(line) {
       let text = line.trim(chars="\r\n")
       if text.is_empty() {
         continue

@@ -115,15 +115,7 @@ pub fn url_host(url : String) -> String {
       None => host_port
     }
   }
-  let out = StringBuilder()
-  for ch in raw_host {
-    if ch is ('A'..<='Z') {
-      out.write_char((ch.to_int() + 32).unsafe_to_char())
-    } else {
-      out.write_char(ch)
-    }
-  }
-  out.to_string()
+  raw_host.to_lower()
 }
 
 ///|

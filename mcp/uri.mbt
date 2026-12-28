@@ -43,8 +43,8 @@ pub fn percent_decode(text : String) -> String {
     }
     index = index + 1
   }
-  let buffer = Bytes::from_array(bytes[:])
-  @utf8.decode(buffer[:]) catch {
+  let buffer = Bytes::from_array(bytes)
+  @utf8.decode(buffer) catch {
     _ => text
   }
 }

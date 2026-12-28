@@ -4,35 +4,35 @@
 ///|
 fn global_options() -> Array[@argparse.OptionArg] {
   [
-    @argparse.OptionArg(
+    OptionArg(
       "format",
       long="format",
       default_values=["text"],
       global=true,
       about="Output format: text or json.",
     ),
-    @argparse.OptionArg(
+    OptionArg(
       "base-url",
       long="base-url",
       default_values=[""],
       global=true,
       about="EverOS API base URL (default: EVEROS_BASE_URL, stored config, or https://api.evermind.ai).",
     ),
-    @argparse.OptionArg(
+    OptionArg(
       "user-id",
       long="user-id",
       default_values=[""],
       global=true,
       about="EverOS user id (default: EVEROS_USER_ID, stored config, or default-user).",
     ),
-    @argparse.OptionArg(
+    OptionArg(
       "app-id",
       long="app-id",
       default_values=[""],
       global=true,
       about="EverOS app scope (default: EVEROS_APP_ID, stored config, or default).",
     ),
-    @argparse.OptionArg(
+    OptionArg(
       "project-id",
       long="project-id",
       default_values=[""],
@@ -62,7 +62,7 @@ fn root_command() -> @argparse.Command {
             "set-key",
             about="Store an EverOS API key (and/or self-hosted base URL & scope) in 0600 credentials.json.",
             options=[
-              @argparse.OptionArg(
+              OptionArg(
                 "api-key",
                 long="api-key",
                 default_values=[""],
@@ -70,7 +70,7 @@ fn root_command() -> @argparse.Command {
               ),
             ],
             flags=[
-              @argparse.FlagArg(
+              FlagArg(
                 "no-verify",
                 long="no-verify",
                 about="Skip the live connectivity check after saving.",
@@ -97,31 +97,31 @@ fn root_command() -> @argparse.Command {
             "sessions",
             about="Import this machine's MoonBit 365 sessions incrementally into EverOS API v2.",
             options=[
-              @argparse.OptionArg(
+              OptionArg(
                 "store",
                 long="store",
                 default_values=[""],
                 about="Session store to read (default: this workspace's .openseek/sessions, else $HOME/.openseek/sessions).",
               ),
-              @argparse.OptionArg(
+              OptionArg(
                 "since-days",
                 long="since-days",
                 default_values=[""],
                 about="Only sessions modified within this many days (default: all).",
               ),
-              @argparse.OptionArg(
+              OptionArg(
                 "limit",
                 long="limit",
                 default_values=[""],
                 about="Import at most this many sessions (default: all).",
               ),
-              @argparse.OptionArg(
+              OptionArg(
                 "batch",
                 long="batch",
                 default_values=[""],
                 about="Steps per request (default 100; EverOS caps a request at 500). A batch never stops between a tool call and its result.",
               ),
-              @argparse.OptionArg(
+              OptionArg(
                 "idle-seconds",
                 long="idle-seconds",
                 default_values=[""],
@@ -129,7 +129,7 @@ fn root_command() -> @argparse.Command {
               ),
             ],
             flags=[
-              @argparse.FlagArg(
+              FlagArg(
                 "dry-run",
                 long="dry-run",
                 about="Report what would be sent; write nothing and reach no backend.",
@@ -163,7 +163,7 @@ fn root_command() -> @argparse.Command {
 }
 
 ///|
-async fn main {
+fn main {
   let status = dispatch() catch {
     @api.ApiError(failure) => {
       write_stderr(@cli.render_failure(failure) + "\n")

@@ -7,6 +7,7 @@
 pub const UserSenderName : String = "User"
 
 ///|
+/// Default display name for assistant messages in EverOS v2 wire payloads.
 pub const AssistantSenderName : String = "Assistant"
 
 ///|

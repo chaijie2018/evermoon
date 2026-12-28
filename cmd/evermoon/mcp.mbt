@@ -47,7 +47,7 @@ async fn mcp_test(selected : @argparse.Matches) -> Int32 {
     "method": "resources/read",
     "params": { "uri": "mem://profile" },
   }
-  let recalled = match @mcp.execute(@mcp.Action::GetProfile, conv) {
+  let recalled = match @mcp.execute(GetProfile, conv) {
     Ok(result) => result
     Err(message) =>
       return fail_with_generic("EverOS refused the profile read: \{message}")

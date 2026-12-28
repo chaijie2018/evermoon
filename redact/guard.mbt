@@ -57,11 +57,7 @@ fn is_bearer_char(ch : Char) -> Bool {
 
 ///|
 fn to_lower_ascii(ch : Char) -> Char {
-  if is_upper(ch) {
-    (ch.to_int() + 32).unsafe_to_char()
-  } else {
-    ch
-  }
+  ch.to_ascii_lowercase()
 }
 
 ///|

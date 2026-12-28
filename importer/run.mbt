@@ -251,7 +251,7 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
       // completed turn together.
       let is_last = end == fresh.length()
       let _ = client.add(messages, session_id~, sync=true) catch {
-        @api.ApiError(failure) =>
+        ApiError(failure) =>
           raise @api.ApiError({
             kind: failure.kind,
             message: "importing \{id} failed at step \{fresh[index].sequence}: \{failure.message}",
@@ -263,7 +263,7 @@ pub async fn run(options : ImportOptions, client : @api.Client) -> ImportReport 
       }
       if is_last {
         let _ = client.flush(session_id~) catch {
-          @api.ApiError(failure) =>
+          ApiError(failure) =>
             raise @api.ApiError({
               kind: failure.kind,
               message: "flushing \{id} failed after step \{fresh[end - 1].sequence}: \{failure.message}",

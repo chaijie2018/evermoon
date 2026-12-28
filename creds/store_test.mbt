@@ -15,7 +15,7 @@ async test "credentials save and load round-trip with masked summary" {
   let dir = @fs.tmpdir(prefix="evermoon-creds-")
   defer @async.protect_from_cancel(() => purge(dir))
   let path = dir + "/credentials.json"
-  let creds : @creds.Credentials = {
+  let creds = @creds.Credentials::{
     api_key: "sk-1234567890abcdef9999",
     base_url: "https://api.evermind.ai",
     user_id: "alice",

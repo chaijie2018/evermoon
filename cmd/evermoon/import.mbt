@@ -63,7 +63,7 @@ async fn import_sessions(selected : @argparse.Matches) -> Int32 {
     store => store
   }
   let dry_run = flag_of(selected, "dry-run")
-  let options : @importer.ImportOptions = {
+  let options = @importer.ImportOptions::{
     store,
     state_file: paths.import_state_file(),
     since_days: number_of(selected, "since-days"),

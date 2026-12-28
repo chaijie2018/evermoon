@@ -36,23 +36,29 @@ pub(all) enum Decision {
 }
 
 ///|
+/// JSON-RPC error code for an unknown method (`-32601`).
 pub const CodeMethodNotFound : Int32 = -32601
 
 ///|
+/// JSON-RPC error code for invalid parameters (`-32602`).
 pub const CodeInvalidParams : Int32 = -32602
 
 ///|
+/// JSON-RPC error code for an internal server error (`-32603`).
 pub const CodeInternal : Int32 = -32603
 
 ///|
+/// JSON-RPC error code for invalid JSON payloads (`-32700`).
 pub const CodeParseError : Int32 = -32700
 
 ///|
+/// Build a successful MCP `tools/call` text content result.
 pub fn tool_text(text : String) -> Json {
   { "content": Json::array([{ "type": "text", "text": Json(text) }]) }
 }
 
 ///|
+/// Build an MCP `tools/call` error result (`isError: true`).
 pub fn tool_error(text : String) -> Json {
   {
     "content": Json::array([{ "type": "text", "text": Json(text) }]),
@@ -61,6 +67,7 @@ pub fn tool_error(text : String) -> Json {
 }
 
 ///|
+/// Build an MCP `resources/read` markdown content result for `uri`.
 pub fn resource_text(uri : String, text : String) -> Json {
   {
     "contents": Json::array([
@@ -70,11 +77,13 @@ pub fn resource_text(uri : String, text : String) -> Json {
 }
 
 ///|
+/// Wrap `result` in a JSON-RPC 2.0 success response envelope for `id`.
 pub fn reply(id : Json, result : Json) -> Json {
   { "jsonrpc": "2.0", "id": id, "result": result }
 }
 
 ///|
+/// Build a JSON-RPC 2.0 error response envelope for `id`.
 pub fn error_reply(id : Json, code : Int32, message : String) -> Json {
   {
     "jsonrpc": "2.0",
@@ -84,6 +93,7 @@ pub fn error_reply(id : Json, code : Int32, message : String) -> Json {
 }
 
 ///|
+/// Build a JSON-RPC 2.0 parse error response (`-32700`) with a `null` id.
 pub fn parse_error_reply(message : String) -> Json {
   error_reply(Json::null(), CodeParseError, message)
 }

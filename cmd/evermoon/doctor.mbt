@@ -150,7 +150,7 @@ async fn import_cursor_check(
         },
       )
   }
-  let status : ImportCursorStatus = {
+  let status = ImportCursorStatus::{
     store,
     state_file,
     pending_sessions: report.imported_sessions,
@@ -220,7 +220,7 @@ async fn doctor_command(m : @argparse.Matches) -> Int32 {
     let res : Result[@api.GetResult, @api.Failure] = Ok(
       client.get(memory_type="profile", page_size=1),
     ) catch {
-      @api.ApiError(failure) => Err(failure)
+      ApiError(failure) => Err(failure)
     }
     match res {
       Ok(got) =>

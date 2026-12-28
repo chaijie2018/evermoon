@@ -17,7 +17,7 @@ test "ok_envelope and error_envelope match expected JSON contract" {
   let ok = @cli.ok_envelope({ "count": 2 })
   inspect(ok.stringify(), content="{\"ok\":true,\"data\":{\"count\":2}}")
 
-  let failure : @api.Failure = {
+  let failure = @api.Failure::{
     kind: "auth",
     message: "invalid key",
     hint: "run auth set-key",
@@ -35,7 +35,7 @@ test "ok_envelope and error_envelope match expected JSON contract" {
 
 ///|
 test "render_failure, exit_code, and is_local handle all failure kinds" {
-  let f : @api.Failure = {
+  let f = @api.Failure::{
     kind: "not_logged_in",
     message: "missing api key",
     hint: "set EVEROS_API_KEY",

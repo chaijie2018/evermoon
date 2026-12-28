@@ -10,13 +10,13 @@ fn root_command() -> @argparse.Command {
     "gen-skill",
     about="Render `docs/SKILL.template.md` into `docs/SKILL.md` or a publishable skill directory.",
     options=[
-      @argparse.OptionArg(
+      OptionArg(
         "out",
         long="out",
         default_values=[""],
         about="Write the publishable skill directory (SKILL.md, mcp.json, README.md) here instead of only refreshing docs/SKILL.md.",
       ),
-      @argparse.OptionArg(
+      OptionArg(
         "format",
         long="format",
         default_values=["text"],
@@ -24,12 +24,12 @@ fn root_command() -> @argparse.Command {
       ),
     ],
     flags=[
-      @argparse.FlagArg(
+      FlagArg(
         "check",
         long="check",
         about="Fail if docs/SKILL.md is stale or the rendered skill violates marketplace rules.",
       ),
-      @argparse.FlagArg(
+      FlagArg(
         "dry-run",
         long="dry-run",
         about="Report what would be written; write nothing.",
@@ -170,7 +170,7 @@ async fn run() -> Int32 {
 }
 
 ///|
-async fn main {
+fn main {
   let status = run() catch {
     @api.ApiError(failure) => {
       write_stderr(@cli.render_failure(failure) + "\n")
