@@ -26,7 +26,7 @@ pub const MaxUserId : Int32 = 100
 
 ///|
 /// The version this build reports in `--version`, `User-Agent`, and MCP handshake.
-pub const Version : String = "0.2.1"
+pub const Version : String = "0.2.2"
 
 ///|
 /// Resolved, immutable settings for one CLI run or MCP stdio process.

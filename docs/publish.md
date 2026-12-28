@@ -37,7 +37,7 @@ skills CLI:
 
 ```bash
 moon install moonbit-community/skills
-skills publish _build/publish/evermoon --version 0.2.1
+skills publish _build/publish/evermoon --version 0.2.2
 ```
 
 `skills` reads `credentials.json` from the Moon home directory and does not

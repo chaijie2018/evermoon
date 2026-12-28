@@ -10,7 +10,7 @@ pub const DefaultUserId : String = "default-user"
 
 pub const MaxUserId : Int32 = 100
 
-pub const Version : String = "0.2.1"
+pub const Version : String = "0.2.2"
 
 pub fn env_or(String, String) -> String
 
