@@ -1,11 +1,11 @@
-// Portions of this file are derived from EverMind-AI/EverOS-MCP, which is MIT
-// licensed: Copyright (c) 2026 EverMind AI. The MIT text and the per-file
-// inventory are in THIRD_PARTY_NOTICES.md at the repository root, and both must
-// travel with every copy of this software.
+// Portions of this file are derived from EverMind-AI/EverOS (plugins/mcp),
+// which is MIT licensed: Copyright (c) 2026 EverMind AI. The MIT text and the
+// per-file inventory are in THIRD_PARTY_NOTICES.md at the repository root, and
+// both must travel with every copy of this software.
 //
 // Per-conversation runtime state for the stdio EverOS MCP server.
 //
-// Ported from `EverOS-MCP/src/everos_mcp/conversation.py`:
+// Ported from `EverMind-AI/EverOS/plugins/mcp/src/everos_mcp/conversation.py`:
 //   - Serializes `add(sync=true) -> flush` under a single mutex so every store
 //     is extracted as its own unit and a failed flush leaves `unflushed=true`
 //     to be flushed alone before the next store.
@@ -40,7 +40,7 @@ pub fn Conversation::new(client : @api.Client) -> Conversation {
     client,
     session_id: client.settings.session_id,
     notices: [],
-    lock: @async.Mutex::Mutex(),
+    lock: Mutex(),
     unflushed: false,
     pending_count: 0,
     pending_tasks: [],
@@ -64,7 +64,7 @@ pub fn Conversation::note(self : Conversation, text : String) -> Unit {
 }
 
 ///|
-/// Append any pending background failure receipts (outside any stored-data
+/// Append any pending background save updates (outside any stored-data
 /// fence) and clear the queue.
 pub fn Conversation::reply(self : Conversation, text : String) -> String {
   if self.notices.is_empty() {
@@ -72,13 +72,51 @@ pub fn Conversation::reply(self : Conversation, text : String) -> String {
   }
   let lines = self.notices.map(n => "- \{n}").join("\n")
   self.notices.clear()
-  "\{text}\n\nEarlier background saves reported problems:\n\{lines}"
+  "\{text}\n\nBackground save updates:\n\{lines}"
+}
+
+///|
+fn combine_store_status(added : String, flushed : String) -> String {
+  // A concurrent writer can create a backlog after an inline add.
+  // A closed cell does not confirm extraction of the queued tail.
+  if flushed == "queued" {
+    flushed
+  } else if added == "extracted" || flushed == "extracted" {
+    "extracted"
+  } else if !flushed.is_empty() {
+    flushed
+  } else {
+    added
+  }
+}
+
+///|
+fn background_error_notice(label : String, failure : @api.Failure) -> String {
+  let outcome = if failure.code == "invalid_response" ||
+    failure.code == "timeout" {
+    "unconfirmed"
+  } else {
+    "failed"
+  }
+  "background \{label} \{outcome}: \{failure.message}"
+}
+
+///|
+fn background_status_notice(label : String, status : String) -> String? {
+  match status {
+    "extracted" => None
+    "queued" => Some("\{label}: queued for extraction. Do not resubmit it.")
+    s =>
+      Some(
+        "\{label}: stored, but extraction returned '\{s}'; it is not searchable yet",
+      )
+  }
 }
 
 ///|
 /// Serialized `add(sync=true) -> flush` unit with residue retry.
-/// Returns `"extracted"` if either step reported extraction, else the last
-/// reported status string.
+/// Returns `"queued"` when the flush is queued, `"extracted"` if either step
+/// reported extraction, else the last reported status string.
 pub async fn Conversation::store(
   self : Conversation,
   messages : Array[Json],
@@ -101,13 +139,7 @@ pub async fn Conversation::store(
   let (flushed_data, _) = self.client.flush(session_id=self.session_id)
   let flushed = @api.string_field(flushed_data, "status")
   self.unflushed = false
-  if added == "extracted" || flushed == "extracted" {
-    "extracted"
-  } else if !flushed.is_empty() {
-    flushed
-  } else {
-    added
-  }
+  combine_store_status(added, flushed)
 }
 
 ///|
@@ -119,15 +151,12 @@ pub async fn Conversation::store_in_background(
   label~ : String,
 ) -> Unit {
   let status : Result[String, String] = Ok(self.store(messages)) catch {
-    @api.ApiError(failure) =>
-      Err("background \{label} failed: \{failure.message}")
+    ApiError(failure) => Err(background_error_notice(label, failure))
   }
   match status {
     Ok(s) =>
-      if s != "extracted" {
-        self.note(
-          "\{label}: stored, but extraction returned '\{s}'; it is not searchable yet",
-        )
+      if background_status_notice(label, s) is Some(msg) {
+        self.note(msg)
       }
     Err(msg) => self.note(msg)
   }
@@ -188,13 +217,15 @@ pub async fn Conversation::drain(
 /// this conversation's session id (`owner=false` covers user + agent cases).
 pub async fn Conversation::delete_all(
   self : Conversation,
-) -> Int32 raise @api.ApiError {
+) -> @api.DeleteResult raise @api.ApiError {
   self.drain(timeout_ms=30_000)
   self.lock.acquire()
   defer self.lock.release()
-  let (count, _) = self.client.delete_session(
+  let result = self.client.delete_session(
     session_id=self.session_id,
     owner=false,
   )
-  count
+  // A confirmed session deletion clears the buffer even if it counted no memories.
+  self.unflushed = false
+  result
 }

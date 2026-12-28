@@ -10,14 +10,14 @@ accompany every copy or substantial portion of the software. Both are reproduced
 in full in this file, which ships with the source tree, the packaged CLI, and any
 generated skill bundle. A link in `README.md` is not a substitute for this file.
 
-## 1. EverMind-AI/EverOS-MCP
+## 1. EverMind-AI/EverOS (`plugins/mcp`)
 
 | | |
 | --- | --- |
-| Upstream | <https://github.com/EverMind-AI/EverOS-MCP> |
+| Upstream | <https://github.com/EverMind-AI/EverOS/tree/main/plugins/mcp> |
 | License | MIT (OSI-approved) |
 | Copyright | Copyright (c) 2026 EverMind AI |
-| Verified against | upstream `main`; `LICENSE` blob `4861362913ceab769096973d9db632f661b142a9`, 1068 bytes |
+| Verified against | upstream `main` commit `2ba8d91`; `LICENSE` blob `4861362913ceab769096973d9db632f661b142a9`, 1068 bytes |
 
 ### 1.1 Files that carry upstream material
 

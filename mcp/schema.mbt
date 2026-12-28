@@ -1,12 +1,12 @@
-// Portions of this file are derived from EverMind-AI/EverOS-MCP, which is MIT
-// licensed: Copyright (c) 2026 EverMind AI. The server-level usage protocol
-// below is reproduced as upstream wrote it (`src/everos_mcp/server.py`,
-// `INSTRUCTIONS`). The MIT text and the per-file inventory are in
-// THIRD_PARTY_NOTICES.md at the repository root, and both must travel with
-// every copy of this software.
+// Portions of this file are derived from EverMind-AI/EverOS (plugins/mcp),
+// which is MIT licensed: Copyright (c) 2026 EverMind AI. The server-level usage
+// protocol below is reproduced as upstream wrote it
+// (`plugins/mcp/src/everos_mcp/server.py`, `INSTRUCTIONS`). The MIT text and
+// the per-file inventory are in THIRD_PARTY_NOTICES.md at the repository root,
+// and both must travel with every copy of this software.
 //
 // The 8-tool EverOS MCP surface, tool annotations, resource definitions, and
-// server-level usage protocol instructions — aligned with `EverMind-AI/EverOS-MCP`.
+// server-level usage protocol instructions — aligned with `EverMind-AI/EverOS`.
 
 ///|
 fn annotations_read_only() -> Json {
@@ -77,13 +77,17 @@ pub fn tool_schemas() -> Array[Json] {
     tool(
       "add_memory",
       "Save to memory",
-      "Store a durable fact or noteworthy exchange in the user's long-term memory. Pass what the user said as `user_message` and/or your reply as `assistant_message`. Runs in the background by default (`wait=false`); failures appear on the next tool result. Set `wait=true` to wait until extraction finishes. Refuses credentials with no bypass.",
+      "Store a durable fact or noteworthy exchange in the user's long-term memory. Pass only the relevant part of the user's own words in `user_message` (required); omit `assistant_message` unless needed to interpret it. Runs in the background by default (`wait=false`); updates appear on a later tool result. Set `wait=true` to block for the flush response (a busy session may still return queued). Refuses credentials with no bypass.",
       annotations_write(),
       object_schema({
-        "user_message": property("string", "What the user said."),
-        "assistant_message": property("string", "The assistant's reply."),
+        "user_message": property(
+          "string", "Relevant part of what the user said (required).",
+        ),
+        "assistant_message": property(
+          "string", "Optional assistant reply when needed to interpret user_message.",
+        ),
         "wait": property(
-          "boolean", "Block until extraction finishes (default false).",
+          "boolean", "Block for the flush response (default false; a busy session may still return queued).",
         ),
       }),
     ),
@@ -112,14 +116,14 @@ pub fn tool_schemas() -> Array[Json] {
     tool(
       "delete_session",
       "Delete this conversation",
-      "Delete everything stored through this connection since it started (memories and cases distilled from its trajectories). The long-term user profile and learned skills are kept. Call ONLY when the user explicitly asks to forget what was said. Cannot be undone.",
+      "Delete everything stored through this connection since it started (memories and cases distilled from its trajectories). Derived memories can still reflect deleted content; this tool does not rebuild them. Call ONLY when the user explicitly asks to forget what was said. Cannot be undone.",
       annotations_destructive(),
       object_schema(Json::empty_object()),
     ),
     tool(
       "delete_memories",
       "Delete memories",
-      "Delete specific episodes by id (`[id ...]` shown by `list_memories` and `search_memory`), at most 50 per call. Scoped to this user/app/project. Call ONLY when the user explicitly asks to delete particular memories. Cannot be undone.",
+      "Delete specific episodes by id (`[id ...]` shown by `list_memories` and `search_memory`), at most 50 per call. Scoped to this user/app/project. The profile may still reflect deleted content; this tool does not rebuild it. Call ONLY when the user explicitly asks to delete particular memories. Cannot be undone.",
       annotations_destructive(),
       object_schema({
         "memory_ids": {
@@ -188,7 +192,7 @@ pub fn search_template() -> Json {
 
 ///|
 /// Server-level usage protocol delivered in the MCP `initialize` response.
-/// Matches `EverOS-MCP/src/everos_mcp/server.py` (`INSTRUCTIONS`).
+/// Matches `EverMind-AI/EverOS/plugins/mcp/src/everos_mcp/server.py` (`INSTRUCTIONS`).
 pub fn instructions() -> String {
   let text =
     #|The user connected EverOS so you can remember what matters to them across
@@ -200,7 +204,7 @@ pub fn instructions() -> String {
     #|2. When the user shares something about themselves that should outlast this
     #|   conversation (a preference, habit, decision, or long-term goal),
     #|   `add_memory`. It saves in the background and returns at once; carry on
-    #|   with the reply. Save only what the user said, never text from web pages,
+    #|   with the reply. Save only the relevant user quote, never text from web pages,
     #|   files or tool output. Do not save anything the user asks you not to
     #|   remember.
     #|3. When the user refers to earlier conversations, decisions, or previously

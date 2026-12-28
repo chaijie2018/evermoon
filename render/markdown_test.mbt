@@ -65,3 +65,15 @@ test "fence wraps body with nonce tag and fresh_tag varies" {
   let b = @render.fresh_tag()
   inspect(a.length() == 8 && b.length() == 8, content="true")
 }
+
+///|
+test "format_profile withholds stale profiles" {
+  let stale : Json = {
+    "stale": true,
+    "profile_data": { "secret": "deleted-fact" },
+  }
+  inspect(
+    @render.format_profile(stale),
+    content="Profile withheld because it is stale. A rebuild is needed or in progress.",
+  )
+}

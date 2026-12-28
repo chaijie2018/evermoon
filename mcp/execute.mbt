@@ -28,6 +28,32 @@ fn too_old_message(route : String, tool_name : String) -> String {
 }
 
 ///|
+fn deletion_note(result : @api.DeleteResult) -> String {
+  match result.rebuild_required {
+    Some(false) => ""
+    None => " The profile or learned skills may still reflect deleted memories."
+    Some(true) => {
+      let names : Array[String] = []
+      if result.targets.contains("profile") {
+        names.push("user profile")
+      }
+      if result.targets.contains("session_summary") {
+        names.push("session summaries")
+      }
+      if result.targets.contains("skill") {
+        names.push("skills")
+      }
+      let affected = if names.is_empty() {
+        "derived memories"
+      } else {
+        names.join(", ")
+      }
+      " An explicit rebuild is required for \{affected}. Deleted information may remain until then. This tool did not start a rebuild."
+    }
+  }
+}
+
+///|
 async fn search_fenced(
   conv : Conversation,
   query : String,
@@ -35,7 +61,7 @@ async fn search_fenced(
   include_profile : Bool,
 ) -> Result[String, String] {
   let result = conv.client.search(query~, top_k~, include_profile~, agent=false) catch {
-    @api.ApiError(failure) => return Err(describe_failure(failure))
+    ApiError(failure) => return Err(describe_failure(failure))
   }
   let body = @render.render_search(result)
   if body.is_empty() {
@@ -68,10 +94,12 @@ pub async fn execute(
       }
     }
     AddMemory(user_message~, assistant_message~, wait~) => {
-      if user_message.is_empty() && assistant_message.is_empty() {
+      if user_message.trim().is_empty() {
         return Ok(
           tool_text(
-            conv.reply("Error: provide user_message and/or assistant_message."),
+            conv.reply(
+              "Error: provide the user's own words in user_message. An assistant reply alone cannot create a personal memory.",
+            ),
           ),
         )
       }
@@ -94,17 +122,21 @@ pub async fn execute(
           conv.spawn_store(g, messages, label="add_memory")
           Ok(
             tool_text(
-              conv.reply(
-                "Saved. Extraction is running in the background; searchable shortly.",
-              ),
+              conv.reply("Saving in the background. Do not resubmit it."),
             ),
           )
         }
         _ => {
           let status = conv.store(messages) catch {
-            @api.ApiError(failure) => return Err(describe_failure(failure))
+            ApiError(failure) => return Err(describe_failure(failure))
           }
-          if status == "extracted" {
+          if status == "queued" {
+            Ok(
+              tool_text(
+                conv.reply("Memory queued for extraction. Do not resubmit it."),
+              ),
+            )
+          } else if status == "extracted" {
             Ok(
               tool_text(
                 conv.reply(
@@ -126,7 +158,7 @@ pub async fn execute(
     }
     GetProfile => {
       let res = conv.client.get(memory_type="profile", page_size=10) catch {
-        @api.ApiError(failure) => return Err(describe_failure(failure))
+        ApiError(failure) => return Err(describe_failure(failure))
       }
       let body = @render.render_profiles(res.profiles)
       let text = if body.is_empty() {
@@ -150,7 +182,7 @@ pub async fn execute(
         page=safe_page,
         page_size=safe_size,
       ) catch {
-        @api.ApiError(failure) => return Err(describe_failure(failure))
+        ApiError(failure) => return Err(describe_failure(failure))
       }
       let items = if memory_type == "profile" {
         res.profiles.map(@render.format_profile)
@@ -170,10 +202,12 @@ pub async fn execute(
       Ok(tool_text(conv.reply(body)))
     }
     DeleteSession => {
-      let count : Result[Int32, @api.Failure] = Ok(conv.delete_all()) catch {
-        @api.ApiError(failure) => Err(failure)
+      let outcome : Result[@api.DeleteResult, @api.Failure] = Ok(
+        conv.delete_all(),
+      ) catch {
+        ApiError(failure) => Err(failure)
       }
-      match count {
+      match outcome {
         Err(failure) =>
           if route_missing(failure) {
             Ok(
@@ -190,19 +224,21 @@ pub async fn execute(
           } else {
             Err(describe_failure(failure))
           }
-        Ok(deleted) => {
+        Ok(result) => {
           let pending_cases = if conv.last_trajectory_ms > 0L &&
             @api.now_ms() - conv.last_trajectory_ms < 600_000L {
             " A trajectory recorded in the last few minutes may still be distilling into a case that appears after this delete; call delete_session again in a few minutes to remove it."
           } else {
             ""
           }
-          let msg = if conv.client.settings.session_pinned {
-            "Deleted \{deleted} stored item(s) under the fixed session '\{conv.session_id}' (EVEROS_SESSION_ID). That includes anything earlier runs stored under the same id. The user profile and learned skills are unchanged.\{pending_cases}"
+          let base = if conv.client.settings.session_pinned {
+            "Deleted \{result.count} stored item(s) under the fixed session '\{conv.session_id}' (EVEROS_SESSION_ID). That includes anything earlier runs stored under the same id."
           } else {
-            "Deleted \{deleted} stored item(s) saved through this connection. The user profile and learned skills are unchanged; memories from earlier connections are untouched.\{pending_cases}"
+            "Deleted \{result.count} stored item(s) saved through this connection. Memories from earlier connections are untouched."
           }
-          Ok(tool_text(conv.reply(msg)))
+          Ok(
+            tool_text(conv.reply(base + deletion_note(result) + pending_cases)),
+          )
         }
       }
     }
@@ -223,10 +259,10 @@ pub async fn execute(
           ),
         )
       }
-      let outcome : Result[(Int32, String), @api.Failure] = Ok(
+      let outcome : Result[@api.DeleteResult, @api.Failure] = Ok(
         conv.client.delete_by_ids(memory_ids),
       ) catch {
-        @api.ApiError(failure) => Err(failure)
+        ApiError(failure) => Err(failure)
       }
       match outcome {
         Err(failure) =>
@@ -248,26 +284,27 @@ pub async fn execute(
           } else {
             Err(describe_failure(failure))
           }
-        Ok((deleted, _)) => {
+        Ok(result) => {
           let missing = "already deleted, not this user's, outside the configured app and project, or not a memory id from list_memories/search_memory"
-          if deleted <= 0 {
+          if result.count <= 0 {
+            let note = if result.rebuild_required is Some(true) {
+              deletion_note(result)
+            } else {
+              ""
+            }
             return Ok(
               tool_text(
-                conv.reply("Nothing was deleted: no such memory (\{missing})."),
+                conv.reply(
+                  "Nothing was deleted: no such memory (\{missing})." + note,
+                ),
               ),
             )
           }
-          let mut msg = "Deleted \{deleted} of \{memory_ids.length()} memory(ies)."
-          if deleted < memory_ids.length() {
+          let mut msg = "Deleted \{result.count} of \{memory_ids.length()} memory(ies)."
+          if result.count < memory_ids.length() {
             msg = "\{msg} The rest were not found (\{missing})."
           }
-          Ok(
-            tool_text(
-              conv.reply(
-                "\{msg} The user profile is not updated right away and may still reflect them.",
-              ),
-            ),
-          )
+          Ok(tool_text(conv.reply(msg + deletion_note(result))))
         }
       }
     }
@@ -311,14 +348,34 @@ pub async fn execute(
           )
         }
         _ => {
-          conv.store_in_background(wire, label="record_trajectory")
-          Ok(
-            tool_text(
-              conv.reply(
-                "Trajectory recorded. Distilled cases become available within minutes.",
+          let status = conv.store(wire) catch {
+            ApiError(failure) => return Err(describe_failure(failure))
+          }
+          if status == "queued" {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "Trajectory queued for extraction. Do not resubmit it.",
+                ),
               ),
-            ),
-          )
+            )
+          } else if status != "extracted" {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "Trajectory stored, but extraction returned '\{status}'.",
+                ),
+              ),
+            )
+          } else {
+            Ok(
+              tool_text(
+                conv.reply(
+                  "Trajectory recorded. Distilled cases become available within minutes.",
+                ),
+              ),
+            )
+          }
         }
       }
     }
@@ -332,8 +389,13 @@ pub async fn execute(
           ),
         )
       }
-      let res = conv.client.search(query=task, top_k~, agent=true) catch {
-        @api.ApiError(failure) => return Err(describe_failure(failure))
+      let res = conv.client.search(
+        query=task,
+        top_k~,
+        agent=true,
+        agent_kind=kind,
+      ) catch {
+        ApiError(failure) => return Err(describe_failure(failure))
       }
       let body = @render.render_experience(res, kind)
       let text = if body.is_empty() {
@@ -345,7 +407,7 @@ pub async fn execute(
     }
     ProfileResource => {
       let res = conv.client.get(memory_type="profile", page_size=10) catch {
-        @api.ApiError(failure) => return Err(describe_failure(failure))
+        ApiError(failure) => return Err(describe_failure(failure))
       }
       let body = @render.render_profiles(res.profiles)
       let text = if body.is_empty() {

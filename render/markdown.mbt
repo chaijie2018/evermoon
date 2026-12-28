@@ -1,10 +1,11 @@
-// The record formatting here deliberately matches EverMind-AI/EverOS-MCP, which
-// is MIT licensed (Copyright (c) 2026 EverMind AI); see THIRD_PARTY_NOTICES.md.
+// The record formatting here deliberately matches EverMind-AI/EverOS
+// (plugins/mcp), which is MIT licensed (Copyright (c) 2026 EverMind AI); see
+// THIRD_PARTY_NOTICES.md.
 //
 // Formatting EverOS API v2 memory records for MCP tools and resources.
 //
-// Matches `EverOS-MCP/src/everos_mcp/server.py` (`_fmt_episode`, `_fmt_profile`,
-// `_fmt_case`, `_fmt_skill`):
+// Matches `EverMind-AI/EverOS/plugins/mcp/src/everos_mcp/server.py`
+// (`_fmt_episode`, `_fmt_profile`, `_fmt_case`, `_fmt_skill`):
 //   - Episode lines lead with `[id <id>]` so `delete_memories` can take them.
 //   - Profiles render compact JSON to save context tokens.
 //   - All recalled payloads are meant to be wrapped by `fence(...)`.
@@ -97,8 +98,12 @@ pub fn format_episode(ep : Json) -> String {
 }
 
 ///|
-/// Format one EverOS v2 profile row as compact JSON of `profile_data`.
+/// Format one EverOS v2 profile row as compact JSON of `profile_data`,
+/// withholding stale profiles that may still contain deleted facts.
 pub fn format_profile(prof : Json) -> String {
+  if @api.bool_field(prof, "stale") {
+    return "Profile withheld because it is stale. A rebuild is needed or in progress."
+  }
   let data = match prof {
     Object(fields) =>
       match fields.get("profile_data") {

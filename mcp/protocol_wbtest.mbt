@@ -154,6 +154,7 @@ async test "execute blocks credentials in add_memory and record_trajectory befor
       let text = content_text(json)
       inspect(text.contains("Blocked:"), content="true")
       inspect(text.contains("API key"), content="true")
+      inspect(text.contains("Background save updates:"), content="true")
       inspect(text.contains("prior save failed"), content="true")
     }
     Err(e) => fail("unexpected Err: \{e}")
@@ -179,10 +180,13 @@ async test "execute validates empty inputs before hitting network" {
   }
 
   match
-    execute(AddMemory(user_message="", assistant_message="", wait=false), conv) {
+    execute(
+      AddMemory(user_message="", assistant_message="only assistant", wait=false),
+      conv,
+    ) {
     Ok(json) =>
       inspect(
-        content_text(json).contains("provide user_message"),
+        content_text(json).contains("provide the user's own words"),
         content="true",
       )
     Err(e) => fail("unexpected Err: \{e}")
@@ -211,4 +215,101 @@ async test "execute validates empty inputs before hitting network" {
       inspect(content_text(json).contains("task must describe"), content="true")
     Err(e) => fail("unexpected Err: \{e}")
   }
+}
+
+///|
+test "deletion_note covers rebuild_required states and target labels" {
+  let none_needed = @api.DeleteResult::{
+    count: 1,
+    rebuild_required: Some(false),
+    targets: [],
+    request_id: "",
+  }
+  inspect(deletion_note(none_needed), content="")
+
+  let unknown = @api.DeleteResult::{
+    count: 1,
+    rebuild_required: None,
+    targets: [],
+    request_id: "",
+  }
+  inspect(
+    deletion_note(unknown),
+    content=" The profile or learned skills may still reflect deleted memories.",
+  )
+
+  let explicit = @api.DeleteResult::{
+    count: 2,
+    rebuild_required: Some(true),
+    targets: ["profile", "session_summary", "skill"],
+    request_id: "",
+  }
+  inspect(
+    deletion_note(explicit),
+    content=" An explicit rebuild is required for user profile, session summaries, skills. Deleted information may remain until then. This tool did not start a rebuild.",
+  )
+
+  let fallback = @api.DeleteResult::{
+    count: 1,
+    rebuild_required: Some(true),
+    targets: [],
+    request_id: "",
+  }
+  inspect(deletion_note(fallback).contains("derived memories"), content="true")
+}
+
+///|
+test "combine_store_status prioritizes queued flush over extracted add" {
+  inspect(combine_store_status("extracted", "queued"), content="queued")
+  inspect(combine_store_status("accumulated", "queued"), content="queued")
+  inspect(
+    combine_store_status("extracted", "no_extraction"),
+    content="extracted",
+  )
+  inspect(combine_store_status("accumulated", "extracted"), content="extracted")
+  inspect(
+    combine_store_status("accumulated", "no_extraction"),
+    content="no_extraction",
+  )
+  inspect(combine_store_status("accumulated", ""), content="accumulated")
+}
+
+///|
+test "background save notices distinguish unconfirmed, failed, queued, and non-extracted" {
+  let base = @api.Failure::{
+    kind: "upstream",
+    message: "write outcome unknown",
+    hint: "",
+    http_status: 502,
+    code: "invalid_response",
+    request_id: "",
+  }
+  inspect(
+    background_error_notice("add_memory", base),
+    content="background add_memory unconfirmed: write outcome unknown",
+  )
+  inspect(
+    background_error_notice("add_memory", { ..base, code: "timeout", }),
+    content="background add_memory unconfirmed: write outcome unknown",
+  )
+  inspect(
+    background_error_notice("add_memory", {
+      ..base,
+      code: "rate_limit",
+      message: "quota",
+    }),
+    content="background add_memory failed: quota",
+  )
+  inspect(
+    background_status_notice("add_memory", "extracted") is None,
+    content="true",
+  )
+  inspect(
+    background_status_notice("add_memory", "queued").unwrap_or(""),
+    content="add_memory: queued for extraction. Do not resubmit it.",
+  )
+  inspect(
+    background_status_notice("add_memory", "no_extraction").unwrap_or(""),
+    content="add_memory: stored, but extraction returned 'no_extraction'; it is not searchable yet",
+  )
 }

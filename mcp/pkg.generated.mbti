@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "chaijie2018/evermoon/mcp"
 
 import {
@@ -105,7 +105,7 @@ pub(all) struct Conversation {
   pending_tasks : Array[@async.Task[Unit]]
   mut last_trajectory_ms : Int64
 }
-pub async fn Conversation::delete_all(Self) -> Int32 raise @api.ApiError
+pub async fn Conversation::delete_all(Self) -> @api.DeleteResult raise @api.ApiError
 pub async fn Conversation::drain(Self, timeout_ms? : Int32) -> Unit noraise
 pub fn Conversation::new(@api.Client) -> Self
 pub fn Conversation::note(Self, String) -> Unit
